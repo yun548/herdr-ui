@@ -16,6 +16,7 @@ import { estEnCours, failedJob } from './select.js';
  * @property {Pipeline} pipeline
  * @property {Job | null} failed Le job fautif, quand le pipeline a échoué.
  * @property {string | null} progress Avancement, quand le pipeline tourne.
+ * @property {number | null} ratio Part des jobs terminés (0 à 1), pour la barre.
  */
 
 /**
@@ -31,6 +32,19 @@ export function needsJobs(p) {
 
 /** @type {ReadonlySet<string>} */
 const TERMINES = new Set(['success', 'failed', 'canceled', 'skipped']);
+
+/**
+ * Part des jobs terminés, de 0 à 1 : le même compte que `progressOf`, pour
+ * dessiner la barre. Un job `manual` jamais lancé la laisse en deçà de 1, tout
+ * comme il laisse le texte à `6/7`.
+ *
+ * @param {readonly Job[]} jobs
+ * @returns {number | null}
+ */
+export function ratioOf(jobs) {
+  if (jobs.length === 0) return null;
+  return jobs.filter((j) => TERMINES.has(j.status)).length / jobs.length;
+}
 
 /**
  * `build 3/7` : le job en cours, puis combien sont terminés sur le total.
@@ -53,13 +67,14 @@ export function progressOf(jobs) {
  * @returns {Row}
  */
 export function buildRow(pipeline, jobs) {
-  if (!jobs) return { pipeline, failed: null, progress: null };
+  if (!jobs) return { pipeline, failed: null, progress: null, ratio: null };
 
   const failed = pipeline.status === 'failed' ? failedJob(jobs) : null;
   return {
     pipeline,
     failed,
     progress: failed ? null : progressOf(jobs),
+    ratio: failed ? null : ratioOf(jobs),
   };
 }
 

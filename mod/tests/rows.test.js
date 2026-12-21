@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { needsJobs, progressOf, buildRow, markOf } from '../src/rows.js';
+import { needsJobs, progressOf, ratioOf, buildRow, markOf } from '../src/rows.js';
 
 /** @param {Partial<import('../src/select.js').Pipeline>} [over] */
 function pipeline(over = {}) {
@@ -54,22 +54,34 @@ test('progressOf sans job en cours donne seulement le compte', () => {
   assert.equal(progressOf(jobs), '1/2');
 });
 
+test('ratioOf rend la part des jobs termines', () => {
+  const jobs = [j('lint', 'success'), j('build', 'failed'), j('test', 'running'), j('e2e', 'created')];
+  assert.equal(ratioOf(jobs), 0.5);
+});
+
+test('ratioOf rend null sans job', () => {
+  assert.equal(ratioOf([]), null);
+});
+
 test('buildRow pose le job fautif sur un pipeline echoue', () => {
   const row = buildRow(pipeline({ status: 'failed' }), [j('lint', 'success'), j('test:unit', 'failed')]);
   assert.equal(row.failed?.name, 'test:unit');
   assert.equal(row.progress, null, 'pas d avancement a afficher sur un echec');
+  assert.equal(row.ratio, null, 'pas de barre sur un echec');
 });
 
 test('buildRow pose l avancement sur un pipeline en cours', () => {
   const row = buildRow(pipeline({ status: 'running' }), [j('lint', 'success'), j('build', 'running')]);
   assert.equal(row.failed, null);
   assert.equal(row.progress, 'build 1/2');
+  assert.equal(row.ratio, 0.5);
 });
 
 test('buildRow sans jobs rend une ligne nue', () => {
   const row = buildRow(pipeline({ status: 'success' }), null);
   assert.equal(row.failed, null);
   assert.equal(row.progress, null);
+  assert.equal(row.ratio, null);
 });
 
 test('markOf distingue passe, echoue et inerte', () => {

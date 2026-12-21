@@ -8,7 +8,7 @@
  */
 
 import { View, div, svg } from "gpui-kit";
-import { v_flex, h_flex } from "gpui-base";
+import { v_flex, h_flex, Progress, ProgressTrack, ProgressIndicator } from "gpui-base";
 import {
   exec,
   theme,
@@ -297,7 +297,8 @@ export default class Pipelines extends View {
           .min_w_0()
           .gap(1)
           .child(div().truncate().text_color(t.foreground).child(p.branch))
-          .child(div().truncate().text_color(t.dim).text_size(13).child(this.detail(row))),
+          .child(div().truncate().text_color(t.dim).text_size(13).child(this.detail(row)))
+          .child(this.barre(row, t)),
       );
 
     // Relancer n'a de sens que sur un échec dont on connaît le job fautif.
@@ -332,6 +333,35 @@ export default class Pipelines extends View {
       .hover((s) => s.bg(t.raised).text_color(t.accent))
       .on_click(onClick)
       .child(glyphe);
+  }
+
+  /**
+   * Une barre fine sous le détail, pour ce qui tourne : la part des jobs
+   * terminés. Rien sinon — un pipeline fini ou en attente n'avance pas.
+   */
+  barre(row, t) {
+    if (markOf(row.pipeline.status) !== "tourne" || row.ratio === null) return div();
+    const pct = Math.round(row.ratio * 100);
+
+    return Progress.new(`b-${row.pipeline.id}`)
+      .value(pct)
+      .mt(4)
+      .child(
+        ProgressTrack.new()
+          .w_full()
+          .h(3)
+          .rounded(2)
+          .overflow_hidden()
+          .bg(t.border)
+          .child(
+            ProgressIndicator.new()
+              .h_full()
+              .w(`${pct}%`)
+              .rounded(2)
+              .bg(t.working)
+              .transition("width", 400),
+          ),
+      );
   }
 
   /** Le rouage est réservé à ce qui tourne vraiment (voir markOf). */
