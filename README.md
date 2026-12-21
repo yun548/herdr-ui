@@ -1,0 +1,152 @@
+# herdr-ui — poste de pilotage Herdr
+
+Des mods pour Herdr qui transforment la fenêtre en poste de
+pilotage pour Claude Code : spaces et agents dans une seule colonne, statut
+Slack, limites d'usage Claude, et pipelines GitLab à droite.
+
+| Mod | Ce qu'il fait |
+| --- | --- |
+| `mods/sheet-tree` | Colonne de gauche : chaque space (attaché à son dossier) suivi de ses agents |
+| `mods/slack-status` | Carte « Slack » : ton statut du moment, et un sélecteur de statuts tirés des packs français de [switchboard](https://github.com/Henrixounez/switchboard) |
+| `mods/usage` | Bande « Usage » : fenêtre de 5 h et semaine Claude Code, le même chiffre que `/usage` |
+| `mod/` (pipelines) | Colonne de droite : les dernières pipelines GitLab de tes branches |
+| `mods/depot` | Palette « Donner un fichier à Claude » |
+
+Rien de personnel n'est écrit dans ce dépôt : tes projets, ton jeton Slack et
+ton compte GitLab restent sur ta machine.
+
+## Prérequis
+
+- Herdr (`herdr-app` dans le PATH), Node 18 ou plus, Python 3
+- Claude Code
+- Pour les pipelines : `glab`, connecté à ton GitLab (`glab auth login`)
+
+## Installation
+
+1. **Cloner le dépôt**
+
+   ```sh
+   git clone https://github.com/yun548/herdr-ui.git ~/Documents/herdr-ui
+   cd ~/Documents/herdr-ui
+   ```
+
+2. **Lier les mods dans Herdr.** Ce sont des liens symboliques : un
+   redémarrage de Herdr réinstalle ses propres mods, mais ne touche pas aux
+   tiens.
+
+   ```sh
+   M=~/.config/herdr-app/mods
+   ln -sfn "$PWD/mod"               $M/pipelines
+   ln -sfn "$PWD/mods/sheet-tree"   $M/sheet-tree
+   ln -sfn "$PWD/mods/slack-status" $M/slack-status
+   ln -sfn "$PWD/mods/usage"        $M/usage
+   ln -sfn "$PWD/mods/depot"        $M/depot
+   ```
+
+3. **Installer la mise en page et le thème.** Les mises en page livrées
+   (`main`, `terminals`, `win98`) sont réécrites à chaque démarrage : on
+   installe donc une copie, `pilotage`.
+
+   ```sh
+   cp partage/pilotage.json  ~/.config/herdr-app/layouts/pilotage.json
+   cp partage/herdr-sesh.json ~/.config/herdr-app/themes/herdr-sesh.json
+   herdr-app do layout.switch '{"name":"pilotage"}'
+   ```
+
+   Pour repartir du `main` du jour plutôt que de la copie, clone-le et lance
+   les scripts de `layout/` dans l'ordre : `ancrer-pipelines.py`,
+   `ancrer-usage.py`, `ancrer-slack.py`.
+
+4. **Brancher Claude Code** (état des agents et relevé d'usage).
+
+   ```sh
+   mkdir -p ~/.claude/hooks
+   cp partage/herdr-status.sh ~/.claude/hooks/herdr-status.sh
+   chmod +x ~/.claude/hooks/herdr-status.sh
+   ```
+
+   Puis, dans `~/.claude/settings.json` (remplace le chemin du dépôt par le
+   tien) :
+
+   ```json
+   {
+     "statusLine": {
+       "type": "command",
+       "command": "node ~/Documents/herdr-ui/mods/usage/releve.mjs",
+       "refreshInterval": 15
+     },
+     "hooks": {
+       "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": "~/.claude/hooks/herdr-status.sh working" }] }],
+       "Notification":     [{ "hooks": [{ "type": "command", "command": "~/.claude/hooks/herdr-status.sh notify" }] }],
+       "Stop":             [{ "hooks": [{ "type": "command", "command": "~/.claude/hooks/herdr-status.sh done" }] }]
+     }
+   }
+   ```
+
+5. **Choisir tes pipelines** dans `~/.config/herdr-app/pipelines.json` :
+
+   ```json
+   {
+     "projets": ["mon-groupe/mon-projet"],
+     "depots": "~/Documents"
+   }
+   ```
+
+   `depots` est le dossier où tes projets sont clonés, sous leur nom.
+
+6. **Brancher Slack** (facultatif). Slack n'accepte un appel que s'il porte un
+   jeton, et seul une app installée dans l'espace de travail en délivre un.
+   L'app ne fait tourner aucun code : c'est Herdr qui appelle Slack.
+
+   1. Sur [api.slack.com/apps](https://api.slack.com/apps), crée une app (ou
+      prends celle qu'on t'a donnée), puis va dans **OAuth & Permissions**.
+   2. Dans **User Token Scopes**, ajoute `users.profile:read` et
+      `users.profile:write`.
+   3. Clique **Install to Workspace** (ou **Reinstall**), puis copie le
+      **User OAuth Token**, celui qui commence par `xoxp-`.
+   4. Range-le dans le trousseau macOS. La commande te demande le jeton, il
+      n'apparaît ni à l'écran ni dans l'historique :
+
+      ```sh
+      security add-generic-password -U -a switchboard -s switchboard-slack -w
+      ```
+
+   C'est le même emplacement que celui de switchboard : si tu l'utilises
+   déjà, il n'y a rien à faire.
+
+7. **Redémarrer Herdr** pour charger les mods :
+
+   ```sh
+   herdr-app do app.restart
+   ```
+
+## Vérifier
+
+- La colonne de gauche montre tes spaces, chacun suivi de ses agents.
+- La carte **Slack** montre ton statut, ou « Aucun statut ». Clique dessus pour
+  en choisir un. « Pas de jeton Slack » : l'étape 6 n'est pas faite.
+- La bande **Usage** affiche deux jauges après le premier message à Claude.
+- La colonne **Pipelines** liste tes branches.
+
+## Mettre à jour
+
+```sh
+cd ~/Documents/herdr-ui && git pull && herdr-app do app.restart
+```
+
+Les liens symboliques suivent le dépôt : un `git pull` suffit. Seul un
+redémarrage de Herdr charge le nouveau code d'un mod.
+
+## Bon à savoir
+
+- **Un space suit son dossier**, celui où il a été créé. Un space créé dans
+  ton dossier personnel s'affiche « ~ » : renomme-le (clic droit) ou crée-le
+  dans le dossier du projet.
+- **Ne modifie jamais un mod livré** dans `~/.config/herdr-app/mods/` : le
+  prochain démarrage l'écrase. Fais-en un mod à toi, lié comme à l'étape 2.
+- **Tests** : `npm test` dans `mods/usage`, `mods/slack-status`, `mods/depot`
+  et `mod/`. `herdr-app check <dossier du mod>` charge un mod une fois et dit
+  ce qui ne va pas.
+- **Les statuts Slack** sont téléchargés depuis le dépôt switchboard et gardés
+  une semaine dans `~/.config/herdr-app/data/slack-status/`. Ils ne sont pas
+  recopiés ici.
