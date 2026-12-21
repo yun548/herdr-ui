@@ -1,0 +1,7 @@
+{
+  "place": "none",
+  "title": "Pipelines",
+  "palette": [
+    { "title": "Pipelines GitLab", "command": "mod.open", "args": { "name": "pipelines" }, "words": "ci gitlab branche echec" }
+  ]
+}

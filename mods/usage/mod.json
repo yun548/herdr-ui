@@ -1,0 +1,7 @@
+{
+  "place": "none",
+  "title": "Claude usage",
+  "palette": [
+    { "title": "Usage Claude Code", "command": "mod.open", "args": { "name": "usage" }, "words": "claude limite quota jauge session semaine" }
+  ]
+}

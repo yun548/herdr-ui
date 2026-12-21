@@ -1,0 +1,148 @@
+/**
+ * Tout ce qui parle à GitLab, via la ligne de commande `glab`.
+ *
+ * Le lanceur est un paramètre, jamais un import : ce module ne connaît donc ni
+ * l'hôte Herdr ni Node. C'est ce qui lui permet d'être testé sans réseau ni
+ * jeton, et d'être chargé tel quel par le mod. `main.js` fournit le lanceur
+ * réel, bâti sur l'`exec()` de l'hôte.
+ */
+
+import { branchFromRef } from './select.js';
+
+/**
+ * @typedef {import('./select.js').Pipeline} Pipeline
+ * @typedef {import('./select.js').Job} Job
+ * @typedef {(args: string[]) => Promise<string>} Runner Rend le stdout de `glab`.
+ */
+
+/**
+ * GitLab veut le chemin de projet encodé dans l'URL.
+ * @param {string} project
+ * @returns {string}
+ */
+export function projectPath(project) {
+  return encodeURIComponent(project);
+}
+
+/**
+ * @param {Runner} run
+ * @param {string} chemin
+ * @param {string[]} [options]
+ * @returns {Promise<any>}
+ */
+async function apiJson(run, chemin, options = []) {
+  return JSON.parse(await run(['api', ...options, chemin]));
+}
+
+/**
+ * L'identifiant du compte connecté à `glab` : les pipelines affichés sont les
+ * siens. Rien à écrire dans le code ni dans la configuration.
+ *
+ * @param {Runner} run
+ * @returns {Promise<string>}
+ */
+export async function fetchUsername(run) {
+  const moi = await apiJson(run, 'user');
+  if (typeof moi?.username !== 'string' || moi.username === '') {
+    throw new Error('GitLab ne rend aucun compte : lance `glab auth login`.');
+  }
+  return moi.username;
+}
+
+/**
+ * Table iid → branche source, pour résoudre les `ref` de merge request.
+ * Une seule requête par projet et par rafraîchissement.
+ *
+ * @param {string} project
+ * @param {string} username
+ * @param {Runner} run
+ * @returns {Promise<Map<number, string>>}
+ */
+async function fetchMrBranches(project, username, run) {
+  const mrs = await apiJson(
+    run,
+    `projects/${projectPath(project)}/merge_requests` +
+      `?author_username=${encodeURIComponent(username)}` +
+      `&per_page=100&order_by=updated_at&sort=desc`,
+  );
+  return new Map(mrs.map((mr) => [mr.iid, mr.source_branch]));
+}
+
+/**
+ * Les pipelines déclenchés par `username` sur `project`, branche déjà résolue.
+ *
+ * @param {string} project
+ * @param {string} username
+ * @param {Runner} run
+ * @returns {Promise<Pipeline[]>}
+ */
+export async function fetchPipelines(project, username, run) {
+  const mrBranches = await fetchMrBranches(project, username, run);
+
+  const bruts = await apiJson(
+    run,
+    `projects/${projectPath(project)}/pipelines` +
+      `?username=${encodeURIComponent(username)}` +
+      `&per_page=100&order_by=updated_at&sort=desc`,
+  );
+
+  return bruts.map((p) => ({
+    id: p.id,
+    project,
+    ref: p.ref,
+    branch: branchFromRef(p.ref, mrBranches),
+    status: p.status,
+    source: p.source,
+    createdAt: p.created_at,
+    updatedAt: p.updated_at,
+    webUrl: p.web_url,
+  }));
+}
+
+/**
+ * Les jobs d'un pipeline, dans l'ordre rendu par GitLab.
+ *
+ * @param {string} project
+ * @param {number} pipelineId
+ * @param {Runner} run
+ * @returns {Promise<Job[]>}
+ */
+export async function fetchJobs(project, pipelineId, run) {
+  const bruts = await apiJson(
+    run,
+    `projects/${projectPath(project)}/pipelines/${pipelineId}/jobs?per_page=100`,
+  );
+  return bruts.map((j) => ({ id: j.id, name: j.name, status: j.status, stage: j.stage }));
+}
+
+/**
+ * Relance un job échoué. Passe par l'API plutôt que par `glab ci retry`, qui
+ * déduit le projet du répertoire courant — or le mod ne tourne dans aucun
+ * dépôt. Rend l'identifiant du job créé par la relance.
+ *
+ * @param {string} project
+ * @param {number} jobId
+ * @param {Runner} run
+ * @returns {Promise<number>}
+ */
+export async function retryJob(project, jobId, run) {
+  const res = await apiJson(
+    run,
+    `projects/${projectPath(project)}/jobs/${jobId}/retry`,
+    ['-X', 'POST'],
+  );
+  return res.id;
+}
+
+/**
+ * Le log d'un job. Contourne `apiJson` : GitLab rend la trace en texte brut, et
+ * un `JSON.parse` dessus échouerait sur la première ligne venue.
+ *
+ * @param {string} project
+ * @param {number} jobId
+ * @param {Runner} run
+ * @returns {Promise<string>}
+ */
+export async function fetchTrace(project, jobId, run) {
+  return run(['api', `projects/${projectPath(project)}/jobs/${jobId}/trace`]);
+}

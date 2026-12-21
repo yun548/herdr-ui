@@ -1,0 +1,10 @@
+{
+  "name": "herdr-ui-pipelines-mod",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "description": "Mod Herdr : les pipelines GitLab de mes branches, dans l'application de bureau",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

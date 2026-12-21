@@ -1,0 +1,13 @@
+{
+  "place": "none",
+  "title": "Donner un fichier à Claude",
+  "overlay": { "kind": "dialog", "width": 520 },
+  "palette": [
+    {
+      "title": "Donner un fichier à Claude",
+      "command": "mod.open",
+      "args": { "name": "depot" },
+      "words": "fichier image capture joindre depot explorateur finder claude"
+    }
+  ]
+}

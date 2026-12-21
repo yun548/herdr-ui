@@ -1,0 +1,10 @@
+{
+  "name": "herdr-ui-usage-mod",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Mod Herdr : les limites d'usage Claude Code, en bas de la colonne des spaces",
+  "scripts": {
+    "test": "TZ=Europe/Paris node --test tests/*.test.js"
+  }
+}

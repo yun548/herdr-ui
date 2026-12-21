@@ -1,0 +1,3 @@
+sheet-tree est dérivé du mod sheet-side livré avec Herdr (https://herdr.dev),
+distribué sous licence Apache 2.0. Modifications : spaces et agents fusionnés
+en un seul arbre (part "tree"), chaque space suivi des agents qui y tournent.

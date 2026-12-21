@@ -1,0 +1,9 @@
+node_modules/
+
+# Écrits par Herdr dans le dossier du mod pour le confort de l'éditeur, et
+# refabriqués à chaque version de l'app : ils ne sont pas à nous.
+**/gpui-kit.d.ts
+**/jsconfig.json
+
+# Copie des fichiers d'origine de sheet-side, gardée en local pour comparer.
+sidebar-tree-backup/

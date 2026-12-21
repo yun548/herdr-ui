@@ -1,0 +1,38 @@
+#!/bin/sh
+# Signale l'etat de cette session Claude Code a Herdr (herdr-core) via OSC 7501.
+# Claude Code n'emet pas la sequence lui-meme : ce sont les crochets qui la posent.
+# Usage : herdr-status.sh working | done | notify   (notify lit le JSON du crochet sur stdin)
+
+# Hors d'un terminal herdr-core, il n'y a rien a signaler.
+[ -n "$HC_TERMINAL_ID" ] || exit 0
+
+case "$1" in
+  working) payload="state=working" ;;
+  done)    payload="state=done" ;;
+  notify)
+    # Le crochet Notification recoit son JSON sur stdin. Une demande de
+    # permission et une question en attente ne se vivent pas pareil.
+    case "$(cat 2>/dev/null)" in
+      *permission*|*Permission*) payload="state=blocked:kind=permission" ;;
+      *)                         payload="state=blocked:kind=question" ;;
+    esac
+    ;;
+  *) exit 0 ;;
+esac
+
+# Un crochet n'a pas de terminal de controle : /dev/tty est inutilisable ici.
+# On retrouve le pty en remontant l'arbre des processus jusqu'au programme claude.
+p=$PPID
+tty=
+i=0
+while [ "$i" -lt 6 ]; do
+  t=$(ps -o tty= -p "$p" 2>/dev/null | tr -d ' ')
+  if [ -n "$t" ] && [ "$t" != "??" ]; then tty="$t"; break; fi
+  p=$(ps -o ppid= -p "$p" 2>/dev/null | tr -d ' ')
+  [ -n "$p" ] || break
+  i=$((i + 1))
+done
+[ -n "$tty" ] || exit 0
+
+printf '\033]7501;%s\007' "$payload" > "/dev/$tty" 2>/dev/null
+exit 0
