@@ -13,8 +13,12 @@ import { appHome, checking, exec, layout, theme, window as win } from "herdr";
 
 import { bande } from "./src/usage.js";
 
-/** Les chiffres ne bougent qu'au fil des tours : une minute suffit. */
-const CADENCE_MS = 60_000;
+/**
+ * Le status line de chaque session réécrit le relevé toutes les 15 s
+ * (`refreshInterval`) : la bande suit au même rythme, pour que les deux
+ * affichages ne s'écartent jamais plus de quelques secondes.
+ */
+const CADENCE_MS = 15_000;
 
 /** En dessous, la colonne est repliée en rail : plus de place pour les mots. */
 const LARGEUR_REPLIEE = 160;
@@ -163,7 +167,7 @@ export default class Usage extends View {
       );
   }
 
-  /** Le libellé et ce qu'il reste, puis la barre pleine en dessous. */
+  /** Le libellé et ce qui est consommé, puis la barre en dessous. */
   jauge(j, t, i) {
     return v_flex()
       .flex_none()
@@ -193,7 +197,7 @@ export default class Usage extends View {
    * fond de la carte. Une fenêtre sans relevé ne montre donc aucune barre.
    */
   barre(j, t, compacte) {
-    const rempli = j.restant === null ? 0 : Math.max(0, Math.min(100, j.restant));
+    const rempli = j.utilise === null ? 0 : Math.max(0, Math.min(100, j.utilise));
     return div()
       .w_full()
       .h(4)

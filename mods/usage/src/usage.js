@@ -26,7 +26,9 @@ export function readingFromCache(cache) {
     jauges.push({
       cle,
       titre,
-      pourcent: limite.percent_precise ?? limite.percent,
+      // `percent` est le chiffre que /usage affiche ; `percent_precise` arrondi
+      // peut tomber un point en dessous (74.2 → 74 quand /usage dit 75).
+      pourcent: limite.percent ?? limite.percent_precise,
       remiseA: limite.resets_at,
     });
   }
@@ -135,11 +137,44 @@ export function severite(pourcent, seuils) {
   return "normale";
 }
 
-/** Entre deux relevés, celui qui a été pris le plus récemment. */
-export function plusFrais(a, b) {
+/**
+ * Deux remises à moins de ça l'une de l'autre désignent la même fenêtre : les
+ * deux sources n'écrivent pas l'heure pareil, et rien ne garantit la seconde.
+ */
+const MEME_FENETRE_MS = 5 * MINUTE;
+
+function fusionneJauge(a, b) {
+  if (!a) return b;
+  if (!b) return a;
+  const ecart = Date.parse(b.remiseA) - Date.parse(a.remiseA);
+  if (Math.abs(ecart) <= MEME_FENETRE_MS) return b.pourcent > a.pourcent ? b : a;
+  return ecart > 0 ? b : a;
+}
+
+/**
+ * Deux relevés réunis fenêtre par fenêtre.
+ *
+ * Plusieurs sessions Claude Code écrivent le même relevé, et chacune ne connaît
+ * que le chiffre de son dernier appel d'API : une session inactive qui redessine
+ * son status line réécrit un vieux chiffre à l'heure du moment. L'heure d'écriture
+ * ne dit donc pas qui a raison. Ce qui le dit : dans une même fenêtre, l'usage
+ * ne fait que monter ; et une fenêtre qui repart plus tard est plus récente.
+ */
+export function fusionne(a, b) {
   if (!a) return b ?? null;
   if (!b) return a;
-  return b.at > a.at ? b : a;
+
+  const jauges = [];
+  for (const { cle } of FENETRES) {
+    const j = fusionneJauge(
+      a.jauges.find((x) => x.cle === cle),
+      b.jauges.find((x) => x.cle === cle),
+    );
+    if (j) jauges.push(j);
+  }
+
+  const recent = b.at >= a.at ? b : a;
+  return { at: Math.max(a.at, b.at), jauges, session: recent.session ?? null };
 }
 
 /** Les seuils d'alerte que Claude publie avec son cache, s'il les publie. */
@@ -159,17 +194,16 @@ export function bande(releve, maintenant, seuils) {
     jauges: releve.jauges.map((j) => {
       const remise = etiquetteRemise(j.remiseA, maintenant);
       // Fenêtre déjà repartie : le relevé garde le pourcentage d'avant la
-      // remise à zéro. L'afficher dirait « plus que 0 % » d'un compteur qui
-      // vient de revenir à neuf — on préfère ne rien affirmer.
+      // remise à zéro. L'afficher prêterait au compteur un chiffre qu'il n'a
+      // plus — on préfère ne rien affirmer.
       const perimee = remise === null;
-      // Ce qui reste, pas ce qui est pris : c'est la question qu'on se pose en
-      // jetant un œil à la bande.
-      const restant = Math.round((100 - j.pourcent) * 10) / 10;
+      // Ce qui est consommé, comme /usage : la bande doit dire le même chiffre
+      // que Claude Code, sans calcul à faire pour comparer.
       return {
         cle: j.cle,
         titre: j.titre,
-        restant: perimee ? null : restant,
-        texte: perimee ? "—" : `${Math.round(restant)} % restants`,
+        utilise: perimee ? null : j.pourcent,
+        texte: perimee ? "—" : `${Math.round(j.pourcent)} % utilisés`,
         remise,
         severite: perimee ? "normale" : severite(j.pourcent, seuils),
         perimee,

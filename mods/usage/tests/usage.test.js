@@ -8,7 +8,7 @@ import {
   etiquetteAge,
   etiquetteRemise,
   ligneDeStatut,
-  plusFrais,
+  fusionne,
   readingFromCache,
   readingFromStatusline,
   seuilsDuCache,
@@ -36,8 +36,8 @@ test("le cache donne la fenêtre de session et la semaine, dans cet ordre", () =
   assert.deepEqual(
     releve.jauges.map((j) => [j.cle, j.pourcent]),
     [
-      ["session", 21.1],
-      ["semaine", 50.8],
+      ["session", 22],
+      ["semaine", 51],
     ],
   );
 });
@@ -124,16 +124,45 @@ test("sans seuils publiés, la sévérité garde ceux par défaut", () => {
   assert.equal(severite(80, null), "alerte");
 });
 
-test("entre deux relevés, le plus récent gagne", () => {
-  const vieux = { at: 100, jauges: [] };
-  const frais = { at: 200, jauges: [] };
-  assert.equal(plusFrais(vieux, frais), frais);
-  assert.equal(plusFrais(frais, vieux), frais);
-  assert.equal(plusFrais(null, vieux), vieux);
-  assert.equal(plusFrais(null, null), null);
+const jauge = (cle, pourcent, remiseA) => ({ cle, titre: cle, pourcent, remiseA });
+const SESSION_A = { modele: "Opus", entree: 1, sortie: 1 };
+const SESSION_B = { modele: "Sonnet", entree: 2, sortie: 2 };
+
+test("sans relevé d'un côté, la fusion rend l'autre", () => {
+  const r = { at: 100, jauges: [], session: null };
+  assert.equal(fusionne(null, r), r);
+  assert.equal(fusionne(r, null), r);
+  assert.equal(fusionne(null, null), null);
 });
 
-test("une jauge se lit par ce qu'il reste, pas par ce qui est consommé", () => {
+test("dans une même fenêtre, l'usage ne redescend jamais : le plus haut gagne", () => {
+  // Une session restée inactive réécrit son vieux chiffre avec l'heure du moment.
+  const actif = { at: 100, jauges: [jauge("session", 51, "2026-12-21T18:30:00.000Z")], session: SESSION_A };
+  const inactif = { at: 200, jauges: [jauge("session", 38, "2026-12-21T18:30:00+00:00")], session: SESSION_B };
+
+  const r = fusionne(actif, inactif);
+
+  assert.deepEqual(r.jauges.map((j) => j.pourcent), [51]);
+  assert.equal(r.at, 200);
+  assert.equal(r.session, SESSION_B);
+});
+
+test("quand une fenêtre a été remise à zéro, la plus récente gagne même plus basse", () => {
+  const ancienne = { at: 200, jauges: [jauge("session", 100, "2026-12-21T13:30:00+00:00")], session: null };
+  const nouvelle = { at: 100, jauges: [jauge("session", 4, "2026-12-21T18:30:00.000Z")], session: null };
+
+  assert.deepEqual(fusionne(ancienne, nouvelle).jauges.map((j) => j.pourcent), [4]);
+  assert.deepEqual(fusionne(nouvelle, ancienne).jauges.map((j) => j.pourcent), [4]);
+});
+
+test("une fenêtre connue d'un seul relevé est gardée, dans l'ordre d'affichage", () => {
+  const a = { at: 100, jauges: [jauge("semaine", 60, "2026-12-25T03:00:00Z")], session: null };
+  const b = { at: 200, jauges: [jauge("session", 20, "2026-12-21T18:30:00Z")], session: null };
+
+  assert.deepEqual(fusionne(a, b).jauges.map((j) => j.cle), ["session", "semaine"]);
+});
+
+test("une jauge se lit par ce qui est consommé, le chiffre que /usage affiche", () => {
   const releve = {
     at: Date.parse("2026-12-21T11:56:00Z"),
     jauges: [
@@ -146,9 +175,57 @@ test("une jauge se lit par ce qu'il reste, pas par ce qui est consommé", () => 
 
   assert.equal(vue.age, null);
   assert.deepEqual(vue.jauges, [
-    { cle: "session", titre: "Fenêtre 5 h", restant: 78.9, texte: "79 % restants", remise: "14:30", severite: "normale", perimee: false },
-    { cle: "semaine", titre: "Semaine", restant: 8.6, texte: "9 % restants", remise: "25/12", severite: "critique", perimee: false },
+    { cle: "session", titre: "Fenêtre 5 h", utilise: 21.1, texte: "21 % utilisés", remise: "14:30", severite: "normale", perimee: false },
+    { cle: "semaine", titre: "Semaine", utilise: 91.4, texte: "91 % utilisés", remise: "25/12", severite: "critique", perimee: false },
   ]);
+});
+
+test("le cache donne le pourcentage que /usage affiche, pas sa version précise", () => {
+  // /usage affiche `percent` (75) ; `percent_precise` (74.2) arrondi donnerait 74.
+  const releve = readingFromCache({
+    cachedUsageUtilization: {
+      fetchedAtMs: 1,
+      utilization: {
+        limits: [
+          { kind: "session", percent: 75, percent_precise: 74.2, resets_at: "2026-12-21T18:30:00+00:00" },
+          { kind: "weekly_all", percent: 70, percent_precise: 69.6, resets_at: "2026-12-25T03:00:00+00:00" },
+        ],
+      },
+    },
+  });
+
+  assert.deepEqual(releve.jauges.map((j) => j.pourcent), [75, 70]);
+});
+
+test("la bande et la ligne de statut disent exactement ce que /usage dit", () => {
+  // /usage : « Current session 75% used · Resets 7:30pm » et
+  //          « Current week (all models) 70% used · Resets Dec 25 at 4am ».
+  const releve = readingFromCache({
+    cachedUsageUtilization: {
+      fetchedAtMs: Date.parse("2026-12-21T15:38:03Z"),
+      utilization: {
+        limits: [
+          { kind: "session", percent: 75, percent_precise: 74.2, resets_at: "2026-12-21T18:30:00+00:00" },
+          { kind: "weekly_all", percent: 70, percent_precise: 69.6, resets_at: "2026-12-25T03:00:00+00:00" },
+          { kind: "weekly_scoped", percent: 0, percent_precise: 0, resets_at: "2026-12-25T03:00:00+00:00" },
+        ],
+      },
+    },
+  });
+
+  const vue = bande(releve, new Date("2026-12-21T15:39:00Z"), { warning: 75, critical: 90 });
+
+  assert.deepEqual(
+    vue.jauges.map((j) => [j.titre, j.texte, j.utilise, j.remise]),
+    [
+      ["Fenêtre 5 h", "75 % utilisés", 75, "19:30"],
+      ["Semaine", "70 % utilisés", 70, "25/12"],
+    ],
+  );
+  assert.equal(
+    ligneDeStatut(vue),
+    "Fenêtre 5 h 75 % utilisés (19:30) · Semaine 70 % utilisés (25/12)",
+  );
 });
 
 test("sans relevé, la bande le dit plutôt que d'inventer des jauges", () => {
@@ -195,18 +272,18 @@ test("une jauge dont la fenêtre s'est déjà remise à zéro n'affiche plus son
 
   const vue = bande(releve, new Date("2026-12-21T14:05:00Z"), { warning: 75, critical: 90 });
 
-  // `restant: null` et pas 0 : une barre vide dirait « plus rien », soit
-  // l'inverse de la vérité — la fenêtre vient justement de repartir à neuf.
+  // `utilise: null` : on ne peint pas de barre pour une fenêtre qui vient de
+  // repartir à neuf et dont on ne connaît pas encore le nouveau chiffre.
   assert.deepEqual(vue.jauges[0], {
     cle: "session",
     titre: "Session",
-    restant: null,
+    utilise: null,
     texte: "—",
     remise: null,
     severite: "normale",
     perimee: true,
   });
-  assert.equal(vue.jauges[1].texte, "39 % restants");
+  assert.equal(vue.jauges[1].texte, "61 % utilisés");
   assert.equal(vue.jauges[1].perimee, false);
 });
 

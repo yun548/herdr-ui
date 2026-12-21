@@ -10,7 +10,7 @@
  * Deux sources, et c'est voulu : le status line est frais à chaque tour mais
  * n'existe que si la personne l'a branché ; le cache de ~/.claude.json est toujours
  * là mais ne bouge que quand Claude Code va chercher /usage. On garde le plus
- * récent des deux.
+ * plus avancé des deux, fenêtre par fenêtre (voir `fusionne`).
  */
 
 import fs from "node:fs";
@@ -20,7 +20,7 @@ import path from "node:path";
 import {
   bande,
   ligneDeStatut,
-  plusFrais,
+  fusionne,
   readingFromCache,
   readingFromStatusline,
   seuilsDuCache,
@@ -45,7 +45,7 @@ function lisJson(chemin) {
 function courant() {
   const cache = lisJson(CACHE);
   return {
-    releve: plusFrais(readingFromCache(cache), lisJson(COLLECTE)),
+    releve: fusionne(readingFromCache(cache), lisJson(COLLECTE)),
     seuils: seuilsDuCache(cache),
   };
 }
@@ -72,11 +72,12 @@ if (process.argv[2] === "lire") {
   const frais = readingFromStatusline(lisEntree(), Date.now());
   if (frais) {
     try {
-      enregistre(frais);
+      // Fusionné avec ce qui est déjà écrit : une autre session peut en savoir plus.
+      enregistre(fusionne(lisJson(COLLECTE), frais));
     } catch {
       // Le status line ne doit jamais faire échouer un tour de Claude Code.
     }
   }
   const { releve, seuils } = courant();
-  process.stdout.write(ligneDeStatut(bande(plusFrais(releve, frais), new Date(), seuils)));
+  process.stdout.write(ligneDeStatut(bande(fusionne(releve, frais), new Date(), seuils)));
 }
