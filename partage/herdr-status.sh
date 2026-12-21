@@ -12,9 +12,12 @@ case "$1" in
   notify)
     # Le crochet Notification recoit son JSON sur stdin. Une demande de
     # permission et une question en attente ne se vivent pas pareil.
+    # idle_prompt (« Claude attend ta saisie », 60 s apres la fin d'un tour)
+    # et auth_success ne demandent rien : la session reste « done ».
     case "$(cat 2>/dev/null)" in
-      *permission*|*Permission*) payload="state=blocked:kind=permission" ;;
-      *)                         payload="state=blocked:kind=question" ;;
+      *idle_prompt*|*auth_success*) exit 0 ;;
+      *permission*|*Permission*)    payload="state=blocked:kind=permission" ;;
+      *)                            payload="state=blocked:kind=question" ;;
     esac
     ;;
   *) exit 0 ;;
