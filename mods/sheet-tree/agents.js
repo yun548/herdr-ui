@@ -192,11 +192,13 @@ export class AgentList {
     };
     const duration = age(now - this.changed[a.address].at);
     const machine = a.address.includes("/") ? a.address.split("/")[0] : null;
-    const pic = appIcon(a.program, 15, t);
+    // Arbre fusionné (indent > 0) : icône et nom un cran plus grands, ligne plus haute.
+    const tree = indent > 0;
+    const pic = appIcon(a.program, tree ? 18 : 15, t);
     const full = byPriority || a.pinned;
     const title = full ? a.space_name || label : detail ?? (/^\d+$/.test(label) ? a.program?.name || label : label);
     const helperStatus = members.reduce((top, kid) => urgency(kid.status) > urgency(top) ? kid.status : top, null);
-    return h_flex().id(`agent-${a.address}`).h(30).pl(8 + indent).pr(8).gap(7).rounded(7).flex_none().items_center()
+    return h_flex().id(`agent-${a.address}`).h(tree ? 34 : 30).pl(8 + indent).pr(8).gap(7).rounded(7).flex_none().items_center()
       .when(a.focused, el => el.bg(t.selected))
       .hover(s => s.bg(t.hover)).cursor_pointer()
       .tooltip([a.space_name, detail, machine].filter(Boolean).join(" · "))
@@ -209,7 +211,7 @@ export class AgentList {
       .when(Boolean(pic), el => el.child(div().id(`agent-icon-${a.address}`).flex_none().child(pic)
         .when(members.length > 0 && !forced, icon => icon.on_click(toggle))))
       .child(h_flex().flex_1().min_w(0).items_center().gap(5)
-        .child(div().min_w(0).max_w(full && detail ? 112 : 200).truncate().text_color(a.status === "idle" && !a.focused ? t.muted : t.foreground).child(title))
+        .child(div().min_w(0).max_w(full && detail ? 112 : 200).truncate().when(tree, el => el.text_size(15.5)).text_color(a.status === "idle" && !a.focused ? t.muted : t.foreground).child(title))
         .when(full && Boolean(detail), el => el.child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(`· ${detail}`))))
       .when(Boolean(machine), el => el.child(div().text_size(10).text_color(t.dim).child(machine)))
       .when(members.length > 0, el => el.child(h_flex().id(`helper-fold-${a.address}`).gap(2).flex_none().items_center()
@@ -233,8 +235,8 @@ export class AgentList {
   }
 
   subRow(t, parent, { terminal: k, status, lines }, shown, listed, byPriority, indent = 0) {
-    const pic = appIcon(k.program, 14, t);
-    return h_flex().id(`helper-${parent}-${k.address}`).h(26).pl(28 + indent).pr(8).rounded(7).flex_none().items_center()
+    const pic = appIcon(k.program, indent > 0 ? 16 : 14, t);
+    return h_flex().id(`helper-${parent}-${k.address}`).h(indent > 0 ? 30 : 26).pl(28 + indent).pr(8).rounded(7).flex_none().items_center()
       .when(k.address === shown, el => el.bg(t.selected)).hover(s => s.bg(t.hover)).cursor_pointer()
       .on_click(() => run(listed.has(k.address) ? "pane.focus" : "terminal.peek", { terminal: k.address }))
       .children(lines.map(line => div().self_start().mt(-4).w(9).h(17).mr(4).flex_none()

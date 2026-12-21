@@ -1,0 +1,10 @@
+{
+  "name": "herdr-ui-slack-status-mod",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Mod Herdr : poster un statut Slack depuis la colonne des spaces, avec les packs français de switchboard",
+  "scripts": {
+    "test": "TZ=Europe/Paris node --test tests/*.test.js"
+  }
+}

@@ -5,7 +5,7 @@
 
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { spaces, machines, panes, run, openOverlay, exec, hc, shared, setShared, watchFolder, window, checking, layoutOptions } from "herdr";
+import { spaces, machines, panes, run, openOverlay, exec, hc, shared, setShared, watchFolder, window, checking, layoutOptions, home } from "herdr";
 
 // Where a space is now: its first terminal's live folder, else where it was made.
 // `ps`: panes(), read once by the caller (each read copies every pane).
@@ -14,21 +14,29 @@ export function place(s, ps) {
   return ps.find((p) => tabs.has(p.tab) && p.cwd)?.cwd || s.folder;
 }
 
-function spaceLocations(sp, ps) {
+// Un space est attaché à son dossier (celui où il a été créé), pas à l'endroit
+// où son premier terminal se trouve à l'instant : un agent qui part dans un
+// worktree ou change de branche ne déplace plus le space. `_ps` reste dans la
+// signature pour les appelants.
+function spaceLocations(sp, _ps) {
   const spaceByTab = new Map();
-  const cwdBySpace = new Map();
   for (const s of sp) for (const tab of s.tabs ?? []) spaceByTab.set(tab.id, s.id);
-  // Pane order decides the first live folder, even for a space with multiple tabs.
-  for (const pane of ps) {
-    const id = spaceByTab.get(pane.tab);
-    if (id && pane.cwd && !cwdBySpace.has(id)) cwdBySpace.set(id, pane.cwd);
-  }
   const locations = sp.map(s => {
     const machine = s.machine ?? null;
-    const cwd = cwdBySpace.get(s.id) ?? s.folder;
+    const cwd = s.folder || (machine ? "" : home());
     return { machine, cwd, key: JSON.stringify([machine, cwd]) };
   });
   return { spaceByTab, locations };
+}
+
+// Ce que la liste écrit pour un space : son nom s'il en a reçu un, sinon son
+// dossier — le dépôt qui le contient, « ~ » pour le dossier personnel.
+export function spaceLabel(w, g) {
+  if (w.named) return w.name;
+  const folder = (w.folder || "").replace(/\/+$/, "");
+  if (!w.machine && (!folder || folder === home().replace(/\/+$/, ""))) return "~";
+  if (g && !g.linked) return g.name;
+  return folder ? base(folder) : w.name;
 }
 const RAIL_CELL = 32;
 // A space's name and its git tail never shrink below this, so a short one ("api")
@@ -366,7 +374,8 @@ export class SpaceList {
       const key = locations[i].key;
       if (!this.shown.has(w.id) && (key in this.git || now - (this.born[w.id] ??= now) > 1500))
         this.shown.add(w.id);
-      return { w, i, g: this.git[key] ?? null };
+      const g = this.git[key] ?? null;
+      return { w, i, g, label: spaceLabel(w, g) };
     });
     const mains = new Set(list.filter((r) => r.g && !r.g.linked).map((r) => r.g.repo));
     const nested = (r) => r.g?.linked && mains.has(r.g.repo);
@@ -415,8 +424,18 @@ export class SpaceList {
       const fill = markFill(t, colors[r.w.id]);
       return collapsed ? this.compact(r, t, fill) : this.row(r, t, fill, fromIndex, sp);
     };
-    // Le crochet de l'arbre fusionné : ce qui s'accroche sous un space.
-    const avec = r => [draw(r), ...(extra ? extra(r.w) : [])];
+    // Le crochet de l'arbre fusionné : ce qui s'accroche sous un space. Le
+    // space et ses agents forment un bloc, séparé du précédent par un filet ;
+    // un seul enfant par bloc, donc `activeAt` compte des blocs.
+    let premier = true;
+    const avec = r => {
+      if (!extra) return [draw(r)];
+      const bloc = v_flex().id(`space-bloc-${r.w.id}`).flex_none().gap(3)
+        .when(!premier, el => el.mt(6).pt(6).border_t(1).border_color(t.border))
+        .child(draw(r)).children(extra(r.w));
+      premier = false;
+      return [bloc];
+    };
     // Where the active space's row lands among the children this returns: the list scrolls by its direct
     // children, and machine headers, login notes and loading rows count too.
     this.activeAt = -1;
@@ -512,44 +531,33 @@ export class SpaceList {
     });
   }
 
-  // Only what's unusual, after the name: "herdr \u00b7 spike \u21912 \u21931". The repo or
-  // branch goes when the name already says it (a worktree is named after its branch),
-  // and master/main go: nearly every space is on one. When the row is full, it
-  // and the name both start from their text's width and give way in proportion.
+  // Après le nom, seulement le dépôt, et seulement quand le nom ne le dit pas
+  // déjà (un space renommé). Plus de branche ni d'avance/retard : le space suit
+  // un dossier, la branche est l'affaire des agents qui y travaillent.
   gitTail(g, tree, name, t) {
-    const raw = g.branch ?? "detached";
     const fullName = name.toLowerCase();
     const emoji = EMOJI.exec(name)?.[0];
     const label = emoji ? name.slice(emoji.length).trim().toLowerCase() : fullName;
-    const same = (a) => {
-      const text = a.toLowerCase();
-      return text === fullName || text === label;
-    };
-    const branch = same(raw) || raw === "master" || raw === "main" ? "" : raw;
-    const repo = tree || same(g.name) ? "" : g.name;
-    const where = [repo, branch].filter(Boolean).join(" \u00b7 ");
+    const repo = tree || [fullName, label].includes(g.name.toLowerCase()) ? "" : g.name;
     return h_flex()
       .flex_auto()
-      .min_w(where ? SIDE_MIN : 0)
-      .gap(5)
+      .min_w(repo ? SIDE_MIN : 0)
       .justify_end()
       .items_center()
       .text_size(11.5)
       .text_color(t.dim)
-      .when(Boolean(where), (el) => el.child(div().min_w(0).max_w(110).truncate().tooltip(where).child(where)))
-      .when(g.ahead > 0, (el) => el.child(div().flex_none().child(`\u2191${g.ahead}`)))
-      .when(g.behind > 0, (el) => el.child(div().flex_none().child(`\u2193${g.behind}`)));
+      .when(Boolean(repo), (el) => el.child(div().min_w(0).max_w(110).truncate().tooltip(repo).child(repo)));
   }
 
-  row({ w, i, g, tree }, t, fill, fromIndex, sp) {
+  row({ w, i, g, tree, label: name }, t, fill, fromIndex, sp) {
     const on = w.active;
-    const emoji = EMOJI.exec(w.name)?.[0];
+    const emoji = EMOJI.exec(name)?.[0];
     const letters = lettersOn();
     return v_flex()
       .relative()
       .id(`space-${w.id}`)
       .px(8)
-      .h(tree ? 28 : 30)
+      .h(tree ? 30 : 34)
       .flex_none()
       .justify_center()
       .rounded(7)
@@ -591,16 +599,16 @@ export class SpaceList {
           .gap(9)
           .items_center()
           .when(Boolean(tree), el => el.pl(22).child(svg("mods/workspace-chrome/branch.svg").size(13).flex_none().text_color(t.dim)))
-          .when(!tree && letters, el => el.child(letterMark(w.name, fill, 18, 10.5)))
+          .when(!tree && letters, el => el.child(letterMark(name, fill, 18, 10.5)))
           .when(!tree && !letters, el => el.child(h_flex().w(15).flex_none().items_center().justify_center()
             .child(emoji ? div().text_size(13).child(emoji) : div().size(9).rounded(3).bg(fill))))
-          .child(div().flex_initial().min_w(SIDE_MIN).truncate().text_color(on ? t.foreground : t.muted).child(emoji && !tree ? w.name.slice(emoji.length).trimStart() : w.name))
-          .child(g ? this.gitTail(g, tree, w.name, t) : div().flex_1()),
+          .child(div().flex_initial().min_w(SIDE_MIN).truncate().text_color(on ? t.foreground : t.muted).child(emoji && !tree ? name.slice(emoji.length).trimStart() : name))
+          .child(g ? this.gitTail(g, tree, name, t) : div().flex_1()),
       );
   }
 
-  compact({ w }, t, fill) {
-    const emoji = EMOJI.exec(w.name)?.[0];
+  compact({ w, label: name }, t, fill) {
+    const emoji = EMOJI.exec(name)?.[0];
     return railCell(h_flex()
       .id(`space-${w.id}`)
       .relative()
@@ -613,9 +621,9 @@ export class SpaceList {
       .when(!w.active, (el) => el.hover((s) => s.bg(t.hover)))
       .on_click(() => run("space.select", { id: w.id }))
       .on_mouse_down("right", () => this.menu(w))
-      .tooltip(w.name)
+      .tooltip(name)
       // The same mark as the open list (the color dot a size up), so a folded space is still recognised.
-      .child(lettersOn() ? letterMark(w.name, fill, 18, 10.5)
+      .child(lettersOn() ? letterMark(name, fill, 18, 10.5)
         : emoji ? div().text_size(14).child(emoji)
         : div().size(12).rounded(4).bg(fill).opacity(w.active ? 1 : 0.75))
       .child(div().absolute().right(2).text_size(10).text_color(tone(t, w.status)).child(glyph(w.status))));

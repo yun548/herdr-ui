@@ -245,6 +245,18 @@
               }
             },
             {
+              "id": "slack",
+              "type": "block",
+              "size": {
+                "px": 70
+              },
+              "min": 70,
+              "max": 70,
+              "content": {
+                "mod": "slack-status"
+              }
+            },
+            {
               "id": "usage",
               "type": "block",
               "size": {
@@ -256,7 +268,8 @@
                 "mod": "usage"
               }
             }
-          ]
+          ],
+          "resizable": false
         },
         {
           "id": "sidebar-footer",
