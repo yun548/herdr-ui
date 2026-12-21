@@ -39,13 +39,20 @@ const CACHE = path.join(
 export const TROUSSEAU = { service: "switchboard-slack", compte: "switchboard" };
 const COMMANDE_TROUSSEAU = `security add-generic-password -U -a ${TROUSSEAU.compte} -s ${TROUSSEAU.service} -w`;
 
-function sors(objet, code = 0) {
-  process.stdout.write(JSON.stringify(objet));
-  process.exit(code);
+/**
+ * Une erreur à rendre telle quelle au mod. On la lève au lieu de quitter :
+ * `process.exit` couperait la sortie, qu'un tuyau écrit en différé (au-delà
+ * de 64 Ko, la liste des packs arrivait tronquée).
+ */
+class Echec extends Error {
+  constructor(erreur, extra = {}) {
+    super(erreur);
+    this.extra = extra;
+  }
 }
 
 function echoue(erreur, extra = {}) {
-  sors({ erreur, ...extra }, 1);
+  throw new Echec(erreur, extra);
 }
 
 /** Un fichier de switchboard : le cache s'il a moins d'une semaine, sinon GitHub, sinon le vieux cache. */
@@ -116,25 +123,31 @@ async function pose(item) {
   return statutActuel(p, Date.now());
 }
 
-const [commande, argument] = process.argv.slice(2);
-
-try {
+async function execute(commande, argument) {
   if (commande === "packs") {
     const [lignes, glyphes] = await Promise.all([fichier(FICHIERS.lignes), fichier(FICHIERS.glyphes)]);
-    sors({ lignes: lisLignes(lignes), glyphes: lisGlyphes(glyphes) });
-  } else if (commande === "lire") {
-    const token = tokenOuEchec();
-    const r = await slack("users.profile.get", {}, token);
-    sors({ statut: statutActuel(r.profile, Date.now()) });
-  } else if (commande === "poster") {
+    return { lignes: lisLignes(lignes), glyphes: lisGlyphes(glyphes) };
+  }
+  if (commande === "lire") {
+    const r = await slack("users.profile.get", {}, tokenOuEchec());
+    return { statut: statutActuel(r.profile, Date.now()) };
+  }
+  if (commande === "poster") {
     const item = JSON.parse(argument ?? "null");
     if (!item?.texte) echoue("statut vide");
-    sors({ statut: await pose(item) });
-  } else if (commande === "effacer") {
-    sors({ statut: await pose(null) });
-  } else {
-    echoue(`commande inconnue : ${commande ?? "(aucune)"}`);
+    return { statut: await pose(item) };
   }
-} catch (e) {
-  echoue(String(e?.message ?? e));
+  if (commande === "effacer") return { statut: await pose(null) };
+  return echoue(`commande inconnue : ${commande ?? "(aucune)"}`);
 }
+
+const [commande, argument] = process.argv.slice(2);
+let sortie;
+try {
+  sortie = await execute(commande, argument);
+} catch (e) {
+  sortie = { erreur: String(e?.message ?? e), ...(e instanceof Echec ? e.extra : {}) };
+  process.exitCode = 1;
+}
+// Pas de process.exit : Node attend que tout soit écrit avant de s'arrêter.
+process.stdout.write(JSON.stringify(sortie));
