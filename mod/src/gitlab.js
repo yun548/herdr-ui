@@ -7,7 +7,7 @@
  * réel, bâti sur l'`exec()` de l'hôte.
  */
 
-import { branchFromRef } from './select.js';
+import { branchFromRef, mrIidOf } from './select.js';
 
 /**
  * @typedef {import('./select.js').Pipeline} Pipeline
@@ -69,14 +69,53 @@ async function fetchMrBranches(project, username, run) {
 }
 
 /**
+ * Complète la table avec les MR que la personne a fait tourner sans en être
+ * l'autrice — une MR ouverte par un bot, par exemple. Une requête par MR
+ * manquante, retenue dans `connues` : la branche source d'une MR ne change pas,
+ * inutile de la redemander à chaque rafraîchissement.
+ *
+ * Une MR illisible (supprimée, droits retirés) est passée sous silence : sa
+ * ligne garde `!iid`, mais le reste du panneau s'affiche.
+ *
+ * @param {string} project
+ * @param {readonly string[]} refs
+ * @param {Map<number, string>} mrBranches Complétée sur place.
+ * @param {Map<string, string>} connues Cache `projet!iid` → branche, entre deux appels.
+ * @param {Runner} run
+ */
+async function completerMrBranches(project, refs, mrBranches, connues, run) {
+  const manquantes = new Set();
+  for (const ref of refs) {
+    const iid = mrIidOf(ref);
+    if (iid !== null && !mrBranches.has(iid)) manquantes.add(iid);
+  }
+
+  for (const iid of manquantes) {
+    const cle = `${project}!${iid}`;
+    if (!connues.has(cle)) {
+      try {
+        const mr = await apiJson(run, `projects/${projectPath(project)}/merge_requests/${iid}`);
+        if (typeof mr?.source_branch === 'string') connues.set(cle, mr.source_branch);
+      } catch {
+        continue;
+      }
+    }
+    const branche = connues.get(cle);
+    if (branche) mrBranches.set(iid, branche);
+  }
+}
+
+/**
  * Les pipelines déclenchés par `username` sur `project`, branche déjà résolue.
  *
  * @param {string} project
  * @param {string} username
  * @param {Runner} run
+ * @param {Map<string, string>} [connues] Cache des MR résolues une à une ; à
+ *   garder d'un rafraîchissement à l'autre.
  * @returns {Promise<Pipeline[]>}
  */
-export async function fetchPipelines(project, username, run) {
+export async function fetchPipelines(project, username, run, connues = new Map()) {
   const mrBranches = await fetchMrBranches(project, username, run);
 
   const bruts = await apiJson(
@@ -85,6 +124,8 @@ export async function fetchPipelines(project, username, run) {
       `?username=${encodeURIComponent(username)}` +
       `&per_page=100&order_by=updated_at&sort=desc`,
   );
+
+  await completerMrBranches(project, bruts.map((p) => p.ref), mrBranches, connues, run);
 
   return bruts.map((p) => ({
     id: p.id,

@@ -62,6 +62,59 @@ test('fetchPipelines resout la branche source d une merge request', async () => 
   assert.equal(p.ref, 'refs/merge-requests/10062/head');
 });
 
+/** Un pipeline de MR, déclenché par la personne sur une MR ouverte par un bot. */
+const pipelineDeMr = (iid) => ({
+  id: 50,
+  ref: `refs/merge-requests/${iid}/head`,
+  status: 'failed',
+  source: 'merge_request_event',
+  updated_at: '2026-12-21T18:00:00.000Z',
+  web_url: 'https://gitlab.com/x/-/pipelines/50',
+});
+
+test('fetchPipelines resout la branche d une MR ouverte par quelqu un d autre', async () => {
+  // Vu sur une MR ouverte par un bot : absente des MR de la personne, la ligne
+  // restait « !1234 » et perdait ses boutons de correction.
+  const run = runner({
+    'merge_requests/1234': { iid: 1234, source_branch: 'chore/ouverte-par-un-bot' },
+    merge_requests: [],
+    pipelines: [pipelineDeMr(1234)],
+  });
+
+  const [p] = await fetchPipelines('mon-groupe/mon-app', 'quelquun', run);
+  assert.equal(p.branch, 'chore/ouverte-par-un-bot');
+});
+
+test('fetchPipelines ne redemande pas une MR deja resolue', async () => {
+  const vu = [];
+  const run = runner(
+    {
+      'merge_requests/1234': { iid: 1234, source_branch: 'chore/ouverte-par-un-bot' },
+      merge_requests: [],
+      pipelines: [pipelineDeMr(1234), { ...pipelineDeMr(1234), id: 51 }],
+    },
+    vu,
+  );
+  const connues = new Map();
+
+  await fetchPipelines('mon-groupe/mon-app', 'quelquun', run, connues);
+  await fetchPipelines('mon-groupe/mon-app', 'quelquun', run, connues);
+
+  assert.equal(vu.filter((c) => c.includes('merge_requests/1234')).length, 1);
+});
+
+test('fetchPipelines garde !iid si la MR ne se lit pas, sans echouer', async () => {
+  const run = async (args) => {
+    const chemin = args[args.length - 1];
+    if (chemin.includes('merge_requests/1234')) throw new Error('404 Not Found');
+    if (chemin.includes('merge_requests')) return '[]';
+    return JSON.stringify([pipelineDeMr(1234)]);
+  };
+
+  const [p] = await fetchPipelines('mon-groupe/mon-app', 'quelquun', run);
+  assert.equal(p.branch, '!1234');
+});
+
 test('fetchPipelines filtre sur le declencheur demande', async () => {
   const vu = [];
   const run = runner({ merge_requests: [], pipelines: [] }, vu);

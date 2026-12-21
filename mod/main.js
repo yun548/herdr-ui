@@ -74,6 +74,8 @@ export default class Pipelines extends View {
     this.config = null;
     /** Lu une fois sur le compte glab : il ne change pas en cours de route. */
     this.utilisateur = null;
+    /** Branches des MR dont la personne n'est pas l'autrice, lues une fois chacune. */
+    this.mrConnues = new Map();
 
     // `herdr-app check` exécute init pour de vrai : pas de minuterie ni d'appel
     // réseau sous vérification.
@@ -104,7 +106,7 @@ export default class Pipelines extends View {
 
         const bruts = [];
         for (const projet of config.projets) {
-          bruts.push(...(await fetchPipelines(projet, this.utilisateur, glab)));
+          bruts.push(...(await fetchPipelines(projet, this.utilisateur, glab, this.mrConnues)));
         }
 
         const visibles = selectVisible(bruts, new Date());

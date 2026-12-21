@@ -106,6 +106,18 @@ export function failedJob(jobs) {
 const REF_MR = /^refs\/merge-requests\/(\d+)\/head$/;
 
 /**
+ * Le numéro de MR porté par un `ref` de pipeline de merge request, ou `null`
+ * pour un `ref` de branche.
+ *
+ * @param {string} ref
+ * @returns {number | null}
+ */
+export function mrIidOf(ref) {
+  const m = REF_MR.exec(ref);
+  return m ? Number(m[1]) : null;
+}
+
+/**
  * Un pipeline de merge request porte un `ref` technique. La table des MR
  * ouvertes (une requête par projet) donne la branche source. Sans elle, on
  * retombe sur un libellé lisible plutôt que sur le ref brut.
@@ -115,8 +127,7 @@ const REF_MR = /^refs\/merge-requests\/(\d+)\/head$/;
  * @returns {string}
  */
 export function branchFromRef(ref, mrBranches) {
-  const m = REF_MR.exec(ref);
-  if (!m) return ref;
-  const iid = Number(m[1]);
+  const iid = mrIidOf(ref);
+  if (iid === null) return ref;
   return mrBranches.get(iid) ?? `!${iid}`;
 }
