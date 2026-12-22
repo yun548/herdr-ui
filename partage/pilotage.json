@@ -411,11 +411,56 @@
                   "max": 520,
                   "children": [
                     {
-                      "id": "pipelines-body",
+                      "id": "droite-onglets",
                       "type": "block",
+                      "size": {
+                        "px": 42
+                      },
+                      "min": 42,
+                      "max": 42,
                       "content": {
-                        "mod": "pipelines"
+                        "mod": "onglets",
+                        "props": {
+                          "stack": "droite-corps",
+                          "onglets": [
+                            {
+                              "id": "pipelines-body",
+                              "titre": "Pipelines",
+                              "compte": "pipelines.compte"
+                            },
+                            {
+                              "id": "slack-body",
+                              "titre": "Slack",
+                              "compte": "slack-inbox.compte",
+                              "vif": true
+                            }
+                          ]
+                        }
                       }
+                    },
+                    {
+                      "id": "droite-corps",
+                      "type": "stack",
+                      "active": "pipelines-body",
+                      "size": {
+                        "weight": 1
+                      },
+                      "children": [
+                        {
+                          "id": "pipelines-body",
+                          "type": "block",
+                          "content": {
+                            "mod": "pipelines"
+                          }
+                        },
+                        {
+                          "id": "slack-body",
+                          "type": "block",
+                          "content": {
+                            "mod": "slack-inbox"
+                          }
+                        }
+                      ]
                     }
                   ],
                   "padding": 0,

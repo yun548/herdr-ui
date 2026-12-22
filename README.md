@@ -2,7 +2,8 @@
 
 Des mods pour Herdr qui transforment la fenêtre en poste de
 pilotage pour Claude Code : spaces et agents dans une seule colonne, statut
-Slack, limites d'usage Claude, et pipelines GitLab à droite.
+Slack, limites d'usage Claude, et à droite les pipelines GitLab et un onglet
+Slack pour traiter tes messages sans ouvrir Slack.
 
 | Mod | Ce qu'il fait |
 | --- | --- |
@@ -10,6 +11,8 @@ Slack, limites d'usage Claude, et pipelines GitLab à droite.
 | `mods/slack-status` | Carte « Slack » : ton statut du moment, et un sélecteur de statuts tirés des packs français de [switchboard](https://github.com/Henrixounez/switchboard) |
 | `mods/usage` | Bande « Usage » : fenêtre de 5 h et semaine Claude Code, le même chiffre que `/usage` |
 | `mod/` (pipelines) | Colonne de droite : les dernières pipelines GitLab de tes branches |
+| `mods/slack-inbox` | Onglet « Slack » à droite : DM et canaux privés qui attendent ta réponse, résumé des canaux publics (tech, dev, ou toi), réponses proposées par Claude et relues avant envoi |
+| `mods/onglets` | La barre d'onglets Pipelines / Slack au-dessus de la colonne de droite |
 | `mods/depot` | Palette « Donner un fichier à Claude » |
 
 Rien de personnel n'est écrit dans ce dépôt : tes projets, ton jeton Slack et
@@ -41,6 +44,8 @@ ton compte GitLab restent sur ta machine.
    ln -sfn "$PWD/mods/slack-status" $M/slack-status
    ln -sfn "$PWD/mods/usage"        $M/usage
    ln -sfn "$PWD/mods/depot"        $M/depot
+   ln -sfn "$PWD/mods/slack-inbox"  $M/slack-inbox
+   ln -sfn "$PWD/mods/onglets"      $M/onglets
    ```
 
 3. **Installer la mise en page et le thème.** Les mises en page livrées
@@ -55,7 +60,7 @@ ton compte GitLab restent sur ta machine.
 
    Pour repartir du `main` du jour plutôt que de la copie, clone-le et lance
    les scripts de `layout/` dans l'ordre : `ancrer-pipelines.py`,
-   `ancrer-usage.py`, `ancrer-slack.py`.
+   `ancrer-usage.py`, `ancrer-slack.py`, `ancrer-onglets.py`.
 
 4. **Brancher Claude Code** (état des agents et relevé d'usage).
 
@@ -101,7 +106,10 @@ ton compte GitLab restent sur ta machine.
    1. Sur [api.slack.com/apps](https://api.slack.com/apps), crée une app (ou
       prends celle qu'on t'a donnée), puis va dans **OAuth & Permissions**.
    2. Dans **User Token Scopes**, ajoute `users.profile:read` et
-      `users.profile:write`.
+      `users.profile:write` (statut), puis pour l'onglet Slack : `im:read`,
+      `im:history`, `mpim:read`, `mpim:history`, `groups:read`,
+      `groups:history`, `channels:read`, `channels:history`, `users:read` et
+      `chat:write` (envoyer tes réponses en ton nom).
    3. Clique **Install to Workspace** (ou **Reinstall**), puis copie le
       **User OAuth Token**, celui qui commence par `xoxp-`.
    4. Range-le dans le trousseau macOS. La commande te demande le jeton, il
@@ -125,6 +133,14 @@ ton compte GitLab restent sur ta machine.
 - La colonne de gauche montre tes spaces, chacun suivi de ses agents.
 - La carte **Slack** montre ton statut, ou « Aucun statut ». Clique dessus pour
   en choisir un. « Pas de jeton Slack » : l'étape 6 n'est pas faite.
+- L'onglet **Slack**, à droite, liste les DM, groupes et canaux privés où
+  quelqu'un attend ta réponse depuis moins de 24 h (lu ou non : une réponse,
+  dans le fil ou par une réaction, la fait sortir).
+  Les dix premières minutes, il découvre tes conversations par paquets
+  (Slack limite le nombre d'appels) : une vieille conversation peut mettre
+  ce temps-là à apparaître.
+  « Droit manquant » : ajoute le droit nommé au jeton (étape 6), puis
+  **Reinstall**.
 - La bande **Usage** affiche deux jauges après le premier message à Claude.
 - La colonne **Pipelines** liste tes branches.
 
@@ -144,9 +160,27 @@ redémarrage de Herdr charge le nouveau code d'un mod.
   dans le dossier du projet.
 - **Ne modifie jamais un mod livré** dans `~/.config/herdr-app/mods/` : le
   prochain démarrage l'écrase. Fais-en un mod à toi, lié comme à l'étape 2.
-- **Tests** : `npm test` dans `mods/usage`, `mods/slack-status`, `mods/depot`
-  et `mod/`. `herdr-app check <dossier du mod>` charge un mod une fois et dit
+- **Tests** : `npm test` dans `mods/usage`, `mods/slack-status`, `mods/slack-inbox`,
+  `mods/depot` et `mod/`. `herdr-app check <dossier du mod>` charge un mod une fois et dit
   ce qui ne va pas.
 - **Les statuts Slack** sont téléchargés depuis le dépôt switchboard et gardés
   une semaine dans `~/.config/herdr-app/data/slack-status/`. Ils ne sont pas
   recopiés ici.
+- **L'onglet Slack et Claude** : le résumé des canaux publics (au plus une fois
+  par demi-heure, et seulement s'il y a du nouveau) et chaque « Proposer une
+  réponse » lancent `claude -p` avec Haiku, sans outils ni MCP : cela compte
+  dans ton quota Claude. Lister ce qui attend ta réponse ne coûte rien. Rien ne
+  part sur Slack sans que tu cliques Envoyer. « Traité » masque une
+  conversation jusqu'au message suivant, sans rien changer dans Slack ; l'état
+  vit dans `~/.config/herdr-app/data/slack-inbox/`.
+- **Des brouillons qui te ressemblent** : au premier « Proposer une réponse »
+  (ou au clic sur **Aa**), Claude lit tes messages récents et écrit ta fiche
+  de style dans `~/.config/herdr-app/slack-inbox-style.md`. Relis-la, retouche-la :
+  chaque brouillon la suit. Quand tu modifies un brouillon avant de l'envoyer,
+  la retouche est retenue et sert d'exemple aux suivants. Supprime la fiche
+  pour qu'elle soit réécrite.
+- **Pas de logs ni d'alertes** : les canaux dont le nom contient le mot `log`,
+  `logs`, `alert`, `alerts`, `alerting`, `error`, `errors` ou `monitoring` sont
+  ignorés, comme les messages de bots dans les canaux et groupes (un bot qui
+  t'écrit en direct reste). Pour changer la liste :
+  `{"ignorer": ["logs", "alerts"]}` dans `~/.config/herdr-app/slack-inbox.json`.

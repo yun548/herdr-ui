@@ -19,6 +19,7 @@ import {
   home,
   appHome,
   run,
+  setShared,
 } from "herdr";
 
 import { selectVisible } from "./src/select.js";
@@ -43,6 +44,9 @@ import {
 
 /** Assez souvent pour suivre un pipeline, assez rare pour ne pas fâcher l'API. */
 const CADENCE_MS = 30_000;
+
+/** Lu par la barre d'onglets, qui affiche le nombre de pipelines à côté du titre. */
+const COMPTE_PARTAGE = "pipelines.compte";
 
 /**
  * Lanceur réel : `glab api …`, stdout rendu tel quel.
@@ -120,6 +124,8 @@ export default class Pipelines extends View {
         }
 
         this.rows = rows;
+        // Le nombre s'affiche dans l'onglet « Pipelines » (mods/onglets) : plus de titre ici.
+        setShared(COMPTE_PARTAGE, rows.length);
         this.error = null;
         this.vuA = new Date();
       } catch (e) {
@@ -236,25 +242,8 @@ export default class Pipelines extends View {
       .size_full()
       .bg(t.chrome)
       .text_size(15)
-      .child(this.entete(t))
       .child(this.corps(t, cx))
       .child(this.pied(t));
-  }
-
-  entete(t) {
-    return h_flex()
-      .px(12)
-      .py(10)
-      .gap(8)
-      .border_b_1()
-      .border_color(t.border)
-      .child(div().text_color(t.foreground).child("Pipelines"))
-      .child(
-        div()
-          .text_color(t.dim)
-          .text_size(13)
-          .child(this.chargement ? "…" : `${this.rows.length}`),
-      );
   }
 
   corps(t, cx) {

@@ -1,0 +1,10 @@
+{
+  "name": "herdr-ui-slack-inbox-mod",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Mod Herdr : l'onglet Slack à côté des Pipelines — DM et canaux privés non lus, résumé des canaux publics, réponses relues avant envoi",
+  "scripts": {
+    "test": "TZ=Europe/Paris node --test tests/*.test.js"
+  }
+}

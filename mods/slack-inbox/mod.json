@@ -1,0 +1,7 @@
+{
+  "place": "none",
+  "title": "Slack",
+  "palette": [
+    { "title": "Slack : à traiter", "command": "layout.select", "args": { "stack": "droite-corps", "child": "slack-body" }, "words": "slack messages dm boite inbox" }
+  ]
+}
