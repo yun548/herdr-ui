@@ -1,0 +1,10 @@
+{
+  "name": "herdr-ui-prod-mod",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Mod Herdr : l'onglet Prod — les erreurs dans l'heure qui suit une mise en production, connues et nouvelles",
+  "scripts": {
+    "test": "TZ=Europe/Paris node --test tests/*.test.js"
+  }
+}

@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """
-Met la colonne Pipelines en onglets : « Pipelines » et « Slack ».
+Met la colonne Pipelines en onglets : « Pipelines », « Slack » et « Prod ».
 
 La colonne `pipelines` (posée par ancrer-pipelines.py) devient une barre
 d'onglets (mod `onglets`) au-dessus d'un `stack` qui tient le panneau
-Pipelines et l'onglet Slack (mod `slack-inbox`), comme Files/Changes.
+Pipelines, l'onglet Slack (mod `slack-inbox`) et l'onglet Prod (mod `prod`),
+comme Files/Changes. Une colonne déjà en onglets reçoit les onglets qui lui
+manquent.
 
 Usage (après ancrer-pipelines.py) :
     python3 layout/ancrer-onglets.py pilotage
@@ -32,12 +34,15 @@ ONGLETS = {
             "onglets": [
                 {"id": "pipelines-body", "titre": "Pipelines", "compte": "pipelines.compte"},
                 {"id": "slack-body", "titre": "Slack", "compte": "slack-inbox.compte", "vif": True},
+                {"id": "prod-body", "titre": "Prod", "compte": "prod.compte", "vif": True},
             ],
         },
     },
 }
 
 SLACK = {"id": "slack-body", "type": "block", "content": {"mod": "slack-inbox"}}
+PROD = {"id": "prod-body", "type": "block", "content": {"mod": "prod"}}
+CORPS_ONGLETS = [SLACK, PROD]
 
 
 def trouve(noeud, identifiant):
@@ -54,13 +59,21 @@ def trouve(noeud, identifiant):
 def greffe(mise_en_page):
     """Vrai si la mise en page a changé : onglets posés, ou barre remise à jour."""
     barre = trouve(mise_en_page, "droite-onglets")
-    if barre and trouve(mise_en_page, "droite-corps"):
-        # Déjà en onglets : on remet la barre à jour (taille, libellés, compteurs).
+    pile = trouve(mise_en_page, "droite-corps")
+    if barre and pile:
+        # Déjà en onglets : on remet la barre à jour (taille, libellés,
+        # compteurs) et on ajoute au stack les onglets qui lui manquent.
+        change = False
         neuve = json.loads(json.dumps(ONGLETS))
-        if all(barre.get(k) == neuve[k] for k in neuve):
-            return False
-        barre.update(neuve)
-        return True
+        if not all(barre.get(k) == neuve[k] for k in neuve):
+            barre.update(neuve)
+            change = True
+        presents = {enfant.get("id") for enfant in pile.get("children", []) or []}
+        for bloc in CORPS_ONGLETS:
+            if bloc["id"] not in presents:
+                pile.setdefault("children", []).append(dict(bloc))
+                change = True
+        return change
     colonne = trouve(mise_en_page, "pipelines")
     if not colonne:
         sys.exit("colonne « pipelines » introuvable : lancer ancrer-pipelines.py d'abord")
@@ -74,7 +87,7 @@ def greffe(mise_en_page):
             "type": "stack",
             "active": "pipelines-body",
             "size": {"weight": 1},
-            "children": [corps, dict(SLACK)],
+            "children": [corps, *(dict(bloc) for bloc in CORPS_ONGLETS)],
         },
     ]
     return True
@@ -91,7 +104,7 @@ def main(nom):
     mise_en_page = json.loads(chemin.read_text())
     if greffe(mise_en_page):
         chemin.write_text(json.dumps(mise_en_page, indent=2, ensure_ascii=False))
-        print(f"{nom} : onglets Pipelines / Slack à jour")
+        print(f"{nom} : onglets Pipelines / Slack / Prod à jour")
     else:
         print(f"{nom} : déjà à jour")
 

@@ -2,8 +2,9 @@
 
 Des mods pour Herdr qui transforment la fenêtre en poste de
 pilotage pour Claude Code : spaces et agents dans une seule colonne, statut
-Slack, limites d'usage Claude, et à droite les pipelines GitLab et un onglet
-Slack pour traiter tes messages sans ouvrir Slack.
+Slack, limites d'usage Claude, et à droite les pipelines GitLab, un onglet
+Slack pour traiter tes messages sans ouvrir Slack, et un onglet Prod qui
+surveille les erreurs dans l'heure qui suit une mise en production.
 
 | Mod | Ce qu'il fait |
 | --- | --- |
@@ -12,22 +13,21 @@ Slack pour traiter tes messages sans ouvrir Slack.
 | `mods/usage` | Bande « Usage » : fenêtre de 5 h et semaine Claude Code, le même chiffre que `/usage` |
 | `mod/` (pipelines) | Colonne de droite : les dernières pipelines GitLab de tes branches |
 | `mods/slack-inbox` | Onglet « Slack » à droite : DM et canaux privés qui attendent ta réponse, résumé des canaux publics (tech, dev, ou toi), réponses proposées par Claude et relues avant envoi |
-| `mods/onglets` | La barre d'onglets Pipelines / Slack au-dessus de la colonne de droite |
+| `mods/prod` | Onglet « Prod » à droite : après une MEP, un verdict (pic, bugs probables, rien d'anormal), une ligne par service, les bugs probables à corriger et les erreurs attendues à faire taire (une session Claude chacun), lues dans Loki via Grafana |
+| `mods/onglets` | La barre d'onglets Pipelines / Slack / Prod au-dessus de la colonne de droite |
 | `mods/depot` | Palette « Donner un fichier à Claude » |
 | `mods/barre-onglets` | La barre d'onglets du haut : un voyant d'état par onglet, son numéro ⌘1…9 dessous, un filet d'accent jusqu'à Files / Changes |
 | `mods/entete-pane` | L'en-tête de chaque pane : le programme dans une étiquette, pleine quand le pane a le focus, le nom du pane à côté |
 
 Le style s'inspire du layout [HR-808](https://github.com/evanhickman/herdr-layouts/tree/main/hr808)
-en gardant nos couleurs : dans la colonne, seuls les agents portent un état,
-jamais les spaces — une étiquette « Needs you » (il attend ta réponse) ou « Done »
-(il a fini, à fermer), un spinner quand il travaille, une horloge quand son tour
-est fini mais qu'il attend une tâche de fond (Claude Code le signale par « 1 shell
-still running »), rien quand il est inactif. Les titres de section sont encadrés
-et suivis d'un filet, la sélection est un contour plutôt qu'un aplat. Le thème `herdr-sesh` met « t'attend » en corail et « fini »
+en gardant nos couleurs : l'état d'un agent se lit à la **forme** de son voyant
+(point plein : il travaille ; carré : il t'attend ; anneau : il a fini ; point
+éteint : inactif), les titres de section sont encadrés et suivis d'un filet, la
+sélection est un contour plutôt qu'un aplat. Le thème `herdr-sesh` met « t'attend » en corail et « fini »
 en menthe, à la même clarté que le violet d'accent.
 
-Rien de personnel n'est écrit dans ce dépôt : tes projets, ton jeton Slack et
-ton compte GitLab restent sur ta machine.
+Rien de personnel n'est écrit dans ce dépôt : tes projets, tes jetons Slack et
+Grafana et ton compte GitLab restent sur ta machine.
 
 ## Prérequis
 
@@ -56,6 +56,7 @@ ton compte GitLab restent sur ta machine.
    ln -sfn "$PWD/mods/usage"        $M/usage
    ln -sfn "$PWD/mods/depot"        $M/depot
    ln -sfn "$PWD/mods/slack-inbox"  $M/slack-inbox
+   ln -sfn "$PWD/mods/prod"         $M/prod
    ln -sfn "$PWD/mods/onglets"      $M/onglets
    ln -sfn "$PWD/mods/barre-onglets" $M/barre-onglets
    ln -sfn "$PWD/mods/entete-pane"  $M/entete-pane
@@ -135,7 +136,42 @@ ton compte GitLab restent sur ta machine.
    C'est le même emplacement que celui de switchboard : si tu l'utilises
    déjà, il n'y a rien à faire.
 
-7. **Redémarrer Herdr** pour charger les mods :
+7. **Brancher Grafana** (facultatif, pour l'onglet Prod).
+
+   1. Dans `~/.config/herdr-app/prod.json`, l'adresse de Grafana, l'uid de la
+      source Loki, et pour chaque projet GitLab les services qu'une MEP
+      déploie (`app` : le label `app` des logs dans Loki ; `nom` : ce que
+      l'onglet affiche) :
+
+      ```json
+      {
+        "grafana": "https://grafana.exemple.com",
+        "loki": "loki-prod",
+        "projets": [
+          {
+            "gitlab": "mon-groupe/mon-projet",
+            "jobFin": "notify:deployment:prod:end",
+            "services": [
+              { "nom": "api",    "app": "api-production" },
+              { "nom": "worker", "app": "api-production-worker" }
+            ]
+          }
+        ]
+      }
+      ```
+
+      Une MEP, c'est la fin du job `jobFin` (par défaut
+      `notify:deployment:prod:end`) dans un pipeline de tag. Ajoute
+      `"depot": "~/chemin/du/clone"` à un projet si son clone n'est pas dans
+      `~/Documents/<nom du projet>`.
+   2. Un jeton de compte de service Grafana (rôle Viewer suffit), rangé dans
+      le trousseau macOS ; la commande te le demande :
+
+      ```sh
+      security add-generic-password -U -a herdr -s herdr-grafana -w
+      ```
+
+8. **Redémarrer Herdr** pour charger les mods :
 
    ```sh
    herdr-app do app.restart
@@ -156,6 +192,10 @@ ton compte GitLab restent sur ta machine.
   **Reinstall**.
 - La bande **Usage** affiche deux jauges après le premier message à Claude.
 - La colonne **Pipelines** liste tes branches.
+- L'onglet **Prod** montre la dernière MEP : verdict, services, bugs
+  probables, erreurs attendues et connues (un clic déplie une erreur). Pendant
+  l'heure qui suit une MEP, il se relit chaque minute.
+  « Pas de jeton Grafana » : l'étape 7 n'est pas faite.
 
 ## Mettre à jour
 
@@ -174,7 +214,7 @@ redémarrage de Herdr charge le nouveau code d'un mod.
 - **Ne modifie jamais un mod livré** dans `~/.config/herdr-app/mods/` : le
   prochain démarrage l'écrase. Fais-en un mod à toi, lié comme à l'étape 2.
 - **Tests** : `npm test` dans `mods/usage`, `mods/slack-status`, `mods/slack-inbox`,
-  `mods/depot` et `mod/`. `herdr-app check <dossier du mod>` charge un mod une fois et dit
+  `mods/prod`, `mods/depot` et `mod/`. `herdr-app check <dossier du mod>` charge un mod une fois et dit
   ce qui ne va pas.
 - **Les statuts Slack** vivent dans `mods/slack-status/src/statuts.js` :
   les packs français de switchboard, recopiés et réécrits au participe
@@ -200,3 +240,21 @@ redémarrage de Herdr charge le nouveau code d'un mod.
   ignorés, comme les messages de bots dans les canaux et groupes (un bot qui
   t'écrit en direct reste). Pour changer la liste :
   `{"ignorer": ["logs", "alerts"]}` dans `~/.config/herdr-app/slack-inbox.json`.
+- **L'onglet Prod et ce qui est « connu »** : à la première lecture d'une MEP,
+  il lit dans Loki les erreurs des services de la MEP sur l'heure d'avant, la
+  même heure 7 jours plus tôt et l'heure après les 5 MEP précédentes. Un
+  message déjà vu là (chiffres et identifiants retirés) est « connu » ; les
+  autres sont nouveaux, et triés : **bugs probables** (exception de
+  programmation, base, réseau, 5xx), seuls à allumer le voyant, ou **erreurs
+  attendues** (refus 4xx, donnée invalide, événement métier). Les cas ambigus
+  sont tranchés par Claude Haiku, une fois par message (avis gardés dans
+  `data/prod/tri.json`). Sur une erreur attendue, **Ne plus logger en erreur**
+  ouvre une session Claude dans le dépôt (`depot` dans `prod.json`, défaut
+  `~/Documents/<projet>`), qui crée une branche et la fait taire ; sur un bug
+  probable, **Corriger** fait de même pour le corriger, en partant du diff de
+  la MEP. Un **pic**,
+  c'est au moins 10 erreurs et 3 fois l'habitude sur un service. Cette première lecture prend une demi-minute ;
+  ensuite, un relevé par minute pendant l'heure, puis un coup d'œil à GitLab
+  toutes les 5 min. Le cache vit dans `~/.config/herdr-app/data/prod/`. Pour
+  revoir une MEP passée telle qu'elle était à un instant donné, sans toucher au
+  cache : `node mods/prod/releve.mjs rejouer 2026-12-28T10:00:00Z`.

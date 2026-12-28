@@ -20,6 +20,15 @@ import { h_flex, v_flex } from "gpui-base";
 import { checking, layout, props, run, shared, theme } from "herdr";
 
 import { pastille } from "./src/pastille.js";
+import { aEveiller } from "./src/eveil.js";
+
+/** Le temps de laisser chaque onglet se dessiner (et lancer son mod) avant de passer au suivant. */
+const PAS_EVEIL_MS = 400;
+/**
+ * Une fois par lancement de Herdr : la barre peut être recréée (changement de
+ * mise en page) sans qu'on refasse défiler les onglets, déjà lancés.
+ */
+let eveilFait = false;
 
 /** La LED partagée par les mods (même code partout) : douille de 12 px et un repère par état. */
 function led(t, etat) {
@@ -40,14 +49,32 @@ function trouve(noeud, id) {
 }
 
 export default class Onglets extends View {
-  init() {
+  init(_props, cx) {
     const p = props() ?? {};
     this.stack = p.stack ?? null;
     this.onglets = Array.isArray(p.onglets) ? p.onglets : [];
-    if (checking() && !this.onglets.length) {
-      this.stack = "corps";
-      this.onglets = [{ id: "a", titre: "Pipelines" }, { id: "b", titre: "Slack", vif: true }];
+    if (checking()) {
+      if (!this.onglets.length) {
+        this.stack = "corps";
+        this.onglets = [{ id: "a", titre: "Pipelines" }, { id: "b", titre: "Slack", vif: true }];
+      }
+      return;
     }
+    this.eveille(cx);
+  }
+
+  /**
+   * Au démarrage, chaque onglet caché est montré une fois pour que son mod se
+   * lance et commence à lire ses données, puis on revient à l'onglet affiché
+   * (voir src/eveil.js).
+   */
+  eveille(cx) {
+    if (eveilFait || !this.stack) return;
+    eveilFait = true;
+    const suite = aEveiller(this.onglets, trouve(layout(), this.stack)?.active);
+    suite.forEach((id, i) => {
+      cx.timer.after((i + 1) * PAS_EVEIL_MS, () => run("layout.select", { stack: this.stack, child: id }));
+    });
   }
 
   render() {

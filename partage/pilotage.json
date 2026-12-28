@@ -426,13 +426,18 @@
                             {
                               "id": "pipelines-body",
                               "titre": "Pipelines",
-                              "compte": "pipelines.compte",
-                              "etat": "pipelines.etat"
+                              "compte": "pipelines.compte"
                             },
                             {
                               "id": "slack-body",
                               "titre": "Slack",
                               "compte": "slack-inbox.compte",
+                              "vif": true
+                            },
+                            {
+                              "id": "prod-body",
+                              "titre": "Prod",
+                              "compte": "prod.compte",
                               "vif": true
                             }
                           ]
@@ -459,6 +464,13 @@
                           "type": "block",
                           "content": {
                             "mod": "slack-inbox"
+                          }
+                        },
+                        {
+                          "id": "prod-body",
+                          "type": "block",
+                          "content": {
+                            "mod": "prod"
                           }
                         }
                       ]

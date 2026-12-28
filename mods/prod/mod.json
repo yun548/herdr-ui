@@ -1,0 +1,7 @@
+{
+  "place": "none",
+  "title": "Prod",
+  "palette": [
+    { "title": "Prod : erreurs après MEP", "command": "layout.select", "args": { "stack": "droite-corps", "child": "prod-body" }, "words": "prod production mep deploy erreurs grafana loki" }
+  ]
+}
