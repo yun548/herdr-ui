@@ -1,6 +1,7 @@
 import { div, image, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { agents, terminals, panes, focused, spaces, hc, run, shared, setAgentOrder, window, layoutOptions } from "herdr";
+import { led } from "./led.js";
 
 const rank = { blocked: 4, done: 3, working: 2, idle: 1 };
 const urgency = status => rank[status] ?? 0;
@@ -57,14 +58,38 @@ function appIcon(program, size, t) {
     : image(program.icon).size(size).flex_none();
 }
 
-function mark(t, status, compact = false) {
-  if (status === "blocked") return h_flex().h(18).px(compact ? 4 : 6).flex_none().items_center().justify_center().rounded(5)
-    .bg(t.blocked + "26").text_color(t.blocked).text_size(10.5).font_semibold().child(compact ? "!" : "Needs you");
-  const slot = h_flex().w(14).flex_none().items_center().justify_center();
-  if (status === "working") return slot.child(svg("mods/workspace-chrome/spinner.svg").size(12).text_color(t.working).spin(900));
-  const dot = div().size(7).rounded_full();
-  if (status === "idle") return slot.child(dot.border(1.5).border_color(t.idle ?? t.dim));
-  return status === "done" ? slot.child(dot.bg(t.done)) : slot;
+// L'état se lit à la forme du voyant (led.js) ; plus de pastille « Needs you » ni de spinner.
+const mark = (t, status) => led(t, status);
+
+// Un agent inactif s'efface : son nom passe à 55 % du texte, pour que ceux qui
+// travaillent ou t'attendent ressortent sans autre signe.
+const idleInk = t => t.foreground + "8c";
+
+// Les traits de l'arbre, du space vers ses agents : ├ pour un agent suivi d'un
+// autre, └ pour le dernier. Calés sur la hauteur intérieure d'une ligne (34 px moins son contour).
+function treeLine(t, branch, h = 32) {
+  if (branch === "└") return div().w(10).h(h).flex_none()
+    .child(div().w(8).h(h / 2).border_l(1).border_b(1).border_color(t.input));
+  return h_flex().w(10).h(h).flex_none().items_center().border_l(1).border_color(t.input)
+    .child(div().w(8).h(1).bg(t.input));
+}
+
+const CI = { success: "done", running: "working", failed: "blocked" };
+const REVUE = { approved: "✓", changes: "✗", required: "○" };
+
+// L'étiquette de MR d'un agent (layout HR-808) : voyant de CI et marque de
+// revue, sans le numéro (gardé pour l'infobulle). Les données viennent du mod
+// Pipelines (`pipelines.mrs`, par branche).
+function mrPill(t, address, mr) {
+  const ci = CI[mr.ci];
+  return h_flex().id(`agent-mr-${address}`).h(16).px(3).gap(3).flex_none().items_center().rounded(3)
+    .bg(mr.draft ? t.muted : t.foreground).text_color(t.accent_foreground).text_size(10.5).font_semibold()
+    .cursor_pointer().tooltip(`${mr.draft ? "Brouillon " : ""}!${mr.iid} · ouvrir la MR`)
+    .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+    .on_click((_e, cx) => { cx.stop_propagation(); if (mr.url) cx.open_url(mr.url); })
+    .child(h_flex().size(10).rounded_full().bg("#000000b3").items_center().justify_center()
+      .when(Boolean(ci), el => el.child(div().size(6).rounded_full().bg(t[ci]))))
+    .when(Boolean(REVUE[mr.review]), el => el.child(div().text_size(10).child(REVUE[mr.review])));
 }
 
 // Agent address -> helpers folded (true) or shown (false), as the person last chose. Read fresh
@@ -159,6 +184,14 @@ export class AgentList {
     });
   }
 
+  /** La MR ouverte de la branche où tourne l'agent, si le mod Pipelines la connaît. */
+  mrOf(a) {
+    const branch = this.branches?.get(a.pane);
+    const mr = branch ? this.mrs?.[branch] : null;
+    // Sans voyant de CI ni marque de revue, l'étiquette n'aurait rien à dire.
+    return mr && mr.iid && (CI[mr.ci] || REVUE[mr.review]) ? mr : null;
+  }
+
   track(list, now) {
     let dirty = false;
     for (const a of list) {
@@ -184,7 +217,7 @@ export class AgentList {
     if (this.persist) localStorage.setItem("agents.changed", JSON.stringify(this.changed));
   }
 
-  row(t, a, { label, detail }, members, now, byPriority, folded, forced, indent = 0) {
+  row(t, a, { label, detail }, members, now, byPriority, folded, forced, indent = 0, branch = null) {
     const toggle = (_e, cx) => {
       cx.stop_propagation();
       saveHelperChoices({ ...helperChoices(), [a.address]: !folded });
@@ -194,13 +227,16 @@ export class AgentList {
     const machine = a.address.includes("/") ? a.address.split("/")[0] : null;
     // Arbre fusionné (indent > 0) : icône et nom un cran plus grands, ligne plus haute.
     const tree = indent > 0;
-    const pic = appIcon(a.program, tree ? 18 : 15, t);
     const full = byPriority || a.pinned;
     const title = full ? a.space_name || label : detail ?? (/^\d+$/.test(label) ? a.program?.name || label : label);
     const helperStatus = members.reduce((top, kid) => urgency(kid.status) > urgency(top) ? kid.status : top, null);
-    return h_flex().id(`agent-${a.address}`).h(tree ? 34 : 30).pl(8 + indent).pr(8).gap(7).rounded(7).flex_none().items_center()
-      .when(a.focused, el => el.bg(t.selected))
-      .hover(s => s.bg(t.hover)).cursor_pointer()
+    const mr = tree ? this.mrOf(a) : null;
+    // Sélection en contour (HR-808) : filet d'accent sur l'agent au premier
+    // plan, filet discret au survol, plus d'aplat.
+    return h_flex().id(`agent-${a.address}`).h(tree ? 34 : 30).pl(tree ? indent : 8).pr(8).gap(7).rounded(7).flex_none().items_center()
+      .border(1).border_color(a.focused ? t.accent : "#00000000")
+      .when(a.focused, el => el.bg(t.hover))
+      .when(!a.focused, el => el.hover(s => s.border_color(t.border))).cursor_pointer()
       .tooltip([a.space_name, detail, machine].filter(Boolean).join(" · "))
       .on_hover((over, cx) => {
         if (over) this.hovered = a.address;
@@ -208,10 +244,11 @@ export class AgentList {
         cx.notify();
       })
       .on_click(() => run("pane.focus", { pane: a.pane }))
-      .when(Boolean(pic), el => el.child(div().id(`agent-icon-${a.address}`).flex_none().child(pic)
-        .when(members.length > 0 && !forced, icon => icon.on_click(toggle))))
+      .when(tree, el => el.child(treeLine(t, branch)))
+      .child(div().id(`agent-led-${a.address}`).flex_none().child(mark(t, a.status))
+        .when(members.length > 0 && !forced, icon => icon.on_click(toggle)))
       .child(h_flex().flex_1().min_w(0).items_center().gap(5)
-        .child(div().min_w(0).max_w(full && detail ? 112 : 200).truncate().when(tree, el => el.text_size(15.5)).text_color(a.status === "idle" && !a.focused ? t.muted : t.foreground).child(title))
+        .child(div().min_w(0).max_w(full && detail ? 112 : 200).truncate().when(tree, el => el.text_size(15.5)).text_color(a.status === "idle" && !a.focused ? idleInk(t) : t.foreground).child(title))
         .when(full && Boolean(detail), el => el.child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(`· ${detail}`))))
       .when(Boolean(machine), el => el.child(div().text_size(10).text_color(t.dim).child(machine)))
       .when(members.length > 0, el => el.child(h_flex().id(`helper-fold-${a.address}`).gap(2).flex_none().items_center()
@@ -230,8 +267,8 @@ export class AgentList {
             this.togglePin(a, cx);
           })
           .child(svg(`mods/workspace-chrome/${a.pinned ? "pin-off" : "pin"}.svg`).size(13))))
-      .when(this.hovered !== a.address, el => el.child(div().flex_none().text_size(11.5).text_color(t.dim).child(duration)))
-      .child(mark(t, a.status, byPriority && !a.pinned));
+      .when(Boolean(mr), el => el.child(mrPill(t, a.address, mr)))
+      .when(this.hovered !== a.address, el => el.child(div().flex_none().text_size(11.5).text_color(t.dim).child(duration)));
   }
 
   subRow(t, parent, { terminal: k, status, lines }, shown, listed, byPriority, indent = 0) {
@@ -244,7 +281,7 @@ export class AgentList {
         .when(line === "└" || line === "├", el => el.border_b(1.5).rounded_bl(6))))
       .when(Boolean(pic), el => el.child(div().mr(8).child(pic)))
       .child(div().flex_1().min_w(0).truncate().text_color(k.address === shown ? t.foreground : t.muted).child(k.name || k.template || k.program?.name || k.address))
-      .child(mark(t, status, byPriority));
+      .child(mark(t, status));
   }
 
   prepare(rail = false) {
@@ -260,6 +297,8 @@ export class AgentList {
       return { ...agent, pinned: request.pinned };
     });
     const listed = new Map(list.map(a => [a.address, a.status]));
+    this.branches = new Map(panes().map(p => [p.pane, p.branch]));
+    this.mrs = shared("pipelines.mrs") ?? {};
     const families = new Map();
     for (const k of all) {
       if (!k.parent || k.state !== "live") continue;
@@ -305,14 +344,14 @@ export class AgentList {
    */
   bySpace(t, spaceId, prep, indent = 14) {
     const choices = helperChoices();
-    return prep.ordered
-      .filter(({ agent }) => agent.space === spaceId)
-      .flatMap(({ agent: a }) => {
+    const mine = prep.ordered.filter(({ agent }) => agent.space === spaceId);
+    return mine
+      .flatMap(({ agent: a }, i) => {
         const kids = prep.helpers.get(a.address) ?? [];
         const forced = kids.some(k => k.status === "blocked");
         const folded = (choices[a.address] ?? layoutOptions().helpers === "folded") && !forced;
         return [
-          this.row(t, a, prep.titles.get(a.address), kids, prep.now, prep.byPriority, folded, forced, indent),
+          this.row(t, a, prep.titles.get(a.address), kids, prep.now, prep.byPriority, folded, forced, indent, i === mine.length - 1 ? "└" : "├"),
           ...(folded ? [] : kids.map(k => this.subRow(t, a.address, k, prep.shown, prep.listed, prep.byPriority, indent))),
         ];
       });
@@ -325,7 +364,7 @@ export class AgentList {
       .rounded(6).flex_none().items_center().when(a.focused, el => el.bg(t.selected)).hover(s => s.bg(t.hover))
       .tooltip(`${a.space_name} · ${a.tab_name}`).on_click(() => run("pane.focus", { pane: a.pane }))
       .child(h_flex().flex_1().min_w(0).justify_end().child(appIcon(a.program, 15, t) ?? div().text_color(a.focused ? t.foreground : t.muted).child(String(i + 1))))
-      .child(mark(t, a.status, true))));
+      .child(mark(t, a.status))));
 
     const groups = pinned.length ? [{ id: "pinned", label: "Pinned", members: pinned }] : [];
     for (const item of rest) {
@@ -352,7 +391,7 @@ export class AgentList {
           cx.notify();
         })
         .child(div().flex_1())
-        .when(!open && !byPriority && top && top !== "idle", el => el.child(mark(t, top, true)))
+        .when(!open && !byPriority && top && top !== "idle", el => el.child(mark(t, top)))
         .when(!open || idle, el => el.child(svg(`mods/workspace-chrome/chevron-${open ? "down" : "right"}.svg`).size(13).text_color(t.dim)));
       const choices = helperChoices();
       return [header, ...(open ? members.flatMap(({ agent: a }) => {

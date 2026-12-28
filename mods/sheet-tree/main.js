@@ -4,6 +4,7 @@ import { agents, checking, keys, layout, openOverlay, props, run, spaces, theme,
 import { AgentList, groupedBySpace } from "./agents.js";
 import { SidebarMenu, formatShortcut, icon } from "./menus.js";
 import { SpaceList } from "./spaces.js";
+import { boxedHeading, compteParEtat, led, tickRule } from "./led.js";
 import { SIDEBAR, DEFAULT_SIDEBAR_WIDTH, expanded, findNode, sidebarMode, rememberWidth, toggleSidebar } from "./sidebar.js";
 
 export default class SheetSide extends View {
@@ -88,7 +89,19 @@ export default class SheetSide extends View {
         .text_size(12.5).text_color(t.muted).hover(s => s.bg(t.hover).text_color(t.foreground)).cursor_pointer().on_click(openMachines)
         .child(icon(machine ? "server" : "monitor", 15))
         .child(div().min_w(0).truncate().child(label)).child(icon("chevron-down", 13)))
+      .child(h_flex().flex_1())
+      .child(this.compteurs(t))
       .child(settings);
+  }
+
+  /** Les compteurs du pied : un voyant et un nombre par état, les états vides omis. */
+  compteurs(t) {
+    const n = compteParEtat(agents());
+    const noms = { working: "travaillent", blocked: "t'attendent", done: "ont fini", idle: "inactifs" };
+    return h_flex().id("sheet-compteurs").flex_none().gap(7).mr(4).items_center().text_size(11.5).text_color(t.muted)
+      .tooltip(Object.keys(noms).map(k => `${n[k]} ${noms[k]}`).join(" · "))
+      .children(Object.keys(noms).filter(k => n[k] > 0)
+        .map(k => h_flex().gap(4).items_center().child(led(t, k)).child(String(n[k]))));
   }
 
   revealSpace() {
@@ -156,7 +169,7 @@ export default class SheetSide extends View {
         if (e.pressed_button !== "left") this.cancelSpaceDrag(cx);
       })
       .when(searchRow, el => el.child(h_flex().flex_none().px(8).child(this.search(t, mac, width))))
-      .child(this.heading(t, narrow ? "" : "Spaces").mt(1).mx(narrow ? 0 : 8)
+      .child(this.heading(t, narrow ? "" : boxedHeading(t, "Spaces")).gap(8).mt(1).mx(narrow ? 0 : 8)
         .when(narrow, el => el.justify_center().px(0))
         .child(this.button(t, "sheet-new-space", "plus", "New space", () => run("space.new"))))
       .child(v_flex().id("sheet-tree").flex_1().min_h(0).px(narrow ? 0 : 8)
@@ -167,7 +180,9 @@ export default class SheetSide extends View {
           cx.notify();
         })
         .on_mouse_up("left", (_e, cx) => this.cancelSpaceDrag(cx))
-        .children(rows));
+        .children(rows))
+      // Le séparateur à graduations, entre l'arbre et les cartes Slack / Usage.
+      .when(!narrow, el => el.child(tickRule(t).mt(6).mb(2)));
   }
 
   agentList(t, narrow) {

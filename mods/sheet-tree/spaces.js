@@ -6,6 +6,7 @@
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { spaces, machines, panes, run, openOverlay, exec, hc, shared, setShared, watchFolder, window, checking, layoutOptions, home } from "herdr";
+import { led } from "./led.js";
 
 // Where a space is now: its first terminal's live folder, else where it was made.
 // `ps`: panes(), read once by the caller (each read copies every pane).
@@ -561,8 +562,10 @@ export class SpaceList {
       .flex_none()
       .justify_center()
       .rounded(7)
-      .when(on, (el) => el.bg(t.selected))
-      .when(!on, (el) => el.hover((s) => s.bg(t.hover)))
+      // Contour plutôt qu'aplat (HR-808) : le space affiché garde un filet, le survol en montre un plus discret.
+      .border(1)
+      .border_color(on ? t.input : "#00000000")
+      .when(!on, (el) => el.hover((s) => s.border_color(t.border)))
       .when(this.pressed === w.id && this.over !== w.id, (el) => el.opacity(0.5))
       .when(this.pressed !== null && this.over === w.id && this.pressed !== w.id, (el) => el.child(
         div().absolute().left(0).right(0).h(2).bg(t.accent)
@@ -599,6 +602,8 @@ export class SpaceList {
           .gap(9)
           .items_center()
           .when(Boolean(tree), el => el.pl(22).child(svg("mods/workspace-chrome/branch.svg").size(13).flex_none().text_color(t.dim)))
+          // Le voyant du space : l'état de son agent le plus urgent ; le survol le nomme.
+          .when(!tree, el => el.child(div().id(`space-led-${w.id}`).flex_none().tooltip(w.status ? `Agent le plus urgent : ${w.status}` : "Aucun agent").child(led(t, w.status))))
           .when(!tree && letters, el => el.child(letterMark(name, fill, 18, 10.5)))
           .when(!tree && !letters, el => el.child(h_flex().w(15).flex_none().items_center().justify_center()
             .child(emoji ? div().text_size(13).child(emoji) : div().size(9).rounded(3).bg(fill))))
