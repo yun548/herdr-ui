@@ -8,7 +8,7 @@ Slack pour traiter tes messages sans ouvrir Slack.
 | Mod | Ce qu'il fait |
 | --- | --- |
 | `mods/sheet-tree` | Colonne de gauche : chaque space (attaché à son dossier) suivi de ses agents |
-| `mods/slack-status` | Carte « Slack » : ton statut du moment, et un sélecteur de statuts tirés des packs français de [switchboard](https://github.com/Henrixounez/switchboard) |
+| `mods/slack-status` | Carte « Slack » : ton statut du moment, et un sélecteur de statuts au participe présent, d'après les packs français de [switchboard](https://github.com/Henrixounez/switchboard) |
 | `mods/usage` | Bande « Usage » : fenêtre de 5 h et semaine Claude Code, le même chiffre que `/usage` |
 | `mod/` (pipelines) | Colonne de droite : les dernières pipelines GitLab de tes branches |
 | `mods/slack-inbox` | Onglet « Slack » à droite : DM et canaux privés qui attendent ta réponse, résumé des canaux publics (tech, dev, ou toi), réponses proposées par Claude et relues avant envoi |
@@ -174,9 +174,10 @@ redémarrage de Herdr charge le nouveau code d'un mod.
 - **Tests** : `npm test` dans `mods/usage`, `mods/slack-status`, `mods/slack-inbox`,
   `mods/depot` et `mod/`. `herdr-app check <dossier du mod>` charge un mod une fois et dit
   ce qui ne va pas.
-- **Les statuts Slack** sont téléchargés depuis le dépôt switchboard et gardés
-  une semaine dans `~/.config/herdr-app/data/slack-status/`. Ils ne sont pas
-  recopiés ici.
+- **Les statuts Slack** vivent dans `mods/slack-status/src/statuts.js` :
+  les packs français de switchboard, recopiés et réécrits au participe
+  présent. Rien n'est téléchargé. Un statut ajouté doit commencer par un
+  participe présent et utiliser un émoji Slack connu : `npm test` le vérifie.
 - **L'onglet Slack et Claude** : le résumé des canaux publics (au plus une fois
   par demi-heure, et seulement s'il y a du nouveau) et chaque « Proposer une
   réponse » lancent `claude -p` avec Sonnet, sans outils ni MCP : cela compte

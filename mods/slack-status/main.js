@@ -1,7 +1,7 @@
 /**
  * Statut Slack : une petite carte au-dessus de la bande Usage, qui montre le
  * statut Slack du moment et ouvre un sélecteur pour en poser un autre, tiré
- * des packs français de switchboard.
+ * de src/statuts.js.
  *
  * Deux visages, un mod : la carte dans la colonne, et le sélecteur (popup,
  * `props().choix`). Le sélecteur prévient la carte par `setShared` quand il a
@@ -26,7 +26,7 @@ import {
   window as win,
 } from "herdr";
 
-import { MIX, duree, glyphe, jusqua, packsDuJour, suggestions } from "./src/packs.js";
+import { LIGNES, MIX, duree, glyphe, jusqua, packsDuJour, suggestions } from "./src/packs.js";
 
 const MOD = "slack-status";
 const PARTAGE = "slack-status.statut";
@@ -70,8 +70,6 @@ function messageErreur(e) {
 export default class SlackStatus extends View {
   init(_props, cx) {
     this.choix = Boolean(props()?.choix);
-    this.glyphes = {};
-    this.lignes = null;
     this.statut = null;
     this.lu = 0;
     this.erreur = null;
@@ -83,35 +81,15 @@ export default class SlackStatus extends View {
     if (checking()) {
       // `herdr-app check` exécute init pour de vrai : pas de réseau ni de
       // minuterie, mais un statut semé pour traverser le rendu peint.
-      this.glyphes = { pizza: "🍕", rocket: "🚀" };
-      this.lignes = {
-        food: [{ code: "pizza", texte: "Pivot nutritionnel du midi", minutes: 45 }],
-        startup: [{ code: "rocket", texte: "Disrupter le café" }],
-      };
-      this.statut = { texte: "Pivot nutritionnel du midi", code: "pizza", expireA: null };
+      this.statut = { texte: "Pivotant nutritionnellement le midi", code: "pizza", expireA: null };
       return;
     }
 
-    this.chargePacks(cx);
     if (this.choix) return;
     this.relis(cx);
     cx.timer.every(CADENCE_MS, (cx) => {
       if (win()?.visible === false) return;
       this.relis(cx);
-    });
-  }
-
-  chargePacks(cx) {
-    cx.spawn(async (cx) => {
-      try {
-        const { lignes, glyphes } = await statut(["packs"]);
-        this.lignes = lignes;
-        this.glyphes = glyphes;
-      } catch (e) {
-        if (this.choix) this.erreur = messageErreur(e);
-      } finally {
-        cx.notify();
-      }
     });
   }
 
@@ -177,7 +155,7 @@ export default class SlackStatus extends View {
   carte(t) {
     const largeur = trouve(layout(), "sidebar")?.size?.px ?? 268;
     const s = this.actuel();
-    const emoji = s ? glyphe(this.glyphes, s.code) : "";
+    const emoji = s ? glyphe(s.code) : "";
 
     if (largeur < LARGEUR_REPLIEE) {
       return h_flex().id("slack-rail").size_full().items_center().justify_center().cursor_pointer()
@@ -242,14 +220,9 @@ export default class SlackStatus extends View {
 
   selecteur(t) {
     const maintenant = new Date();
-    const racine = v_flex().size_full().min_h(0).bg(t.background).text_color(t.foreground);
-    if (!this.lignes) {
-      return racine.p(16).text_size(12.5).text_color(this.erreur ? t.blocked : t.dim)
-        .child(this.erreur ?? "Chargement des statuts…");
-    }
-    const packs = packsDuJour(this.lignes, maintenant);
-    const items = suggestions(this.lignes, this.pack, maintenant, this.tour);
-    return racine
+    const packs = packsDuJour(LIGNES, maintenant);
+    const items = suggestions(LIGNES, this.pack, maintenant, this.tour);
+    return v_flex().size_full().min_h(0).bg(t.background).text_color(t.foreground)
       .child(
         h_flex().flex_none().flex_wrap().gap(4).px(12).pt(12).pb(8)
           .children(packs.map((p) => {
@@ -284,7 +257,7 @@ export default class SlackStatus extends View {
       .hover((s) => s.bg(t.hover)).cursor_pointer()
       .when(this.envoi === item.texte, (el) => el.bg(t.selected))
       .on_click((_e, cx) => this.pose(item, cx))
-      .child(div().w(20).flex_none().text_size(15).child(glyphe(this.glyphes, item.code)))
+      .child(div().w(20).flex_none().text_size(15).child(glyphe(item.code)))
       .child(div().flex_1().min_w(0).whitespace_normal().text_size(12.5).line_height("17px").child(item.texte))
       .child(div().flex_none().text_size(11).text_color(t.dim).child(duree(item.minutes)));
   }

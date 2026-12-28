@@ -1,17 +1,13 @@
 /**
- * Les statuts Slack proposés, tirés des packs français de switchboard
- * (github.com/Henrixounez/switchboard, src/slack/packs.fr.ts et packs.ts).
- *
- * Ces fichiers ne sont pas recopiés dans ce dépôt : statut.mjs les télécharge
- * et les met en cache. Ici on les lit comme des données (expressions
- * régulières, jamais d'exécution du code téléchargé), puis on choisit quoi
- * proposer. Rien ici ne connaît Herdr ni le réseau : tout est testé par
- * `npm test`.
+ * Les statuts Slack proposés (src/statuts.js) et ce qu'on en fait : quoi
+ * proposer tel jour, quand un statut expire, comment l'afficher. Rien ici ne
+ * connaît Herdr ni le réseau : tout est testé par `npm test`.
  */
 
-/** Slack refuse un texte de statut plus long. */
 import { EMOJIS } from "./emojis.js";
+import { STATUTS } from "./statuts.js";
 
+/** Slack refuse un texte de statut plus long. */
 export const STATUT_MAX = 100;
 
 /** Combien de lignes une page de suggestions montre. */
@@ -59,71 +55,13 @@ export const PACKS = [
 
 export const MIX = "mix";
 
-/**
- * Une chaîne JS entre guillemets doubles ou simples, échappements compris.
- * Capture 1 : guillemets doubles, capture 2 : simples.
- */
-const CHAINE = String.raw`(?:"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)')`;
-
-function deschaine(double, simple) {
-  const brut = double ?? simple ?? "";
-  return brut.replace(/\\(u\{[0-9a-fA-F]+\}|u[0-9a-fA-F]{4}|.)/g, (_, e) => {
-    if (e.startsWith("u{")) return String.fromCodePoint(parseInt(e.slice(2, -1), 16));
-    if (e.length === 5 && e[0] === "u") return String.fromCharCode(parseInt(e.slice(1), 16));
-    return { n: "\n", t: "\t" }[e] ?? e;
-  });
-}
-
-/**
- * Les lignes de packs.fr.ts : `{ focus: [{ code, texte, minutes }], … }`.
- * Ne lit que l'objet FR_ROWS ; une ligne qui n'a pas la forme
- * `["code", "texte", 90?]` est ignorée plutôt que de tout faire échouer.
- */
-export function lisLignes(source) {
-  const debut = source.indexOf("FR_ROWS");
-  if (debut < 0) return {};
-  const corps = source.slice(debut);
-  const fin = corps.search(/\n\};/);
-  const bloc = fin < 0 ? corps : corps.slice(0, fin);
-
-  const packs = {};
-  let courant = null;
-  const ligne = new RegExp(String.raw`^\s*\[\s*${CHAINE}\s*,\s*${CHAINE}\s*(?:,\s*(\d+)\s*)?\]`);
-  for (const texte of bloc.split("\n")) {
-    const tete = /^\s{2}([a-z_]+)\s*:\s*\[/.exec(texte);
-    if (tete) {
-      courant = tete[1];
-      packs[courant] = [];
-      continue;
-    }
-    if (!courant) continue;
-    const m = ligne.exec(texte);
-    if (!m) continue;
-    const code = deschaine(m[1], m[2]);
-    const t = deschaine(m[3], m[4]).slice(0, STATUT_MAX);
-    if (!/^[a-z0-9_+'-]+$/i.test(code) || !t) continue;
-    const item = { code, texte: t };
-    if (m[5] !== undefined) item.minutes = Number(m[5]);
-    packs[courant].push(item);
-  }
-  return packs;
-}
-
-/** La table des émojis de packs.ts (`const E = { rocket: '🚀', … }`) : code → glyphe. */
-export function lisGlyphes(source) {
-  const debut = source.search(/const E\s*:[^=]*=\s*\{/);
-  if (debut < 0) return {};
-  const corps = source.slice(debut);
-  const fin = corps.search(/\n\};/);
-  const bloc = fin < 0 ? corps : corps.slice(0, fin);
-  const paire = new RegExp(String.raw`([a-z0-9_+-]+|${CHAINE})\s*:\s*${CHAINE}`, "gi");
-  const glyphes = {};
-  for (const m of bloc.slice(bloc.indexOf("{") + 1).matchAll(paire)) {
-    const code = m[2] !== undefined || m[3] !== undefined ? deschaine(m[2], m[3]) : m[1];
-    glyphes[code] = deschaine(m[4], m[5]);
-  }
-  return glyphes;
-}
+/** Les statuts, pack par pack : `{ focus: [{ code, texte, minutes? }], … }`. */
+export const LIGNES = Object.fromEntries(
+  Object.entries(STATUTS).map(([pack, rangs]) => [
+    pack,
+    rangs.map(([code, texte, minutes]) => (minutes ? { code, texte, minutes } : { code, texte })),
+  ]),
+);
 
 /** Les packs à proposer ce jour-là : « mix » d'abord, puis ceux de toujours et ceux du jour. */
 export function packsDuJour(lignes, date) {
@@ -202,14 +140,13 @@ export function duree(minutes) {
   return m ? `${h} h ${String(m).padStart(2, "0")}` : `${h} h`;
 }
 
-/** Le glyphe d'un code, sinon « :code: » — Slack, lui, saura le dessiner. */
-export function glyphe(glyphes, code) {
+/** Le caractère d'un code émoji, sinon rien. */
+export function glyphe(code) {
   if (!code) return "";
-  // « wave::skin-tone-2 » : la teinte est ignorée, le geste reste.
-  const base = code.split("::")[0];
-  // Les packs d'abord, puis le jeu standard de Slack ; un émoji maison (une
-  // image propre à l'espace Slack) n'a pas de caractère : rien plutôt que « :code: ».
-  return glyphes[code] ?? glyphes[base] ?? EMOJIS[base] ?? "";
+  // « wave::skin-tone-2 » : la teinte est ignorée, le geste reste. Un émoji
+  // maison (une image propre à l'espace Slack) n'a pas de caractère : rien
+  // plutôt que « :code: ».
+  return EMOJIS[code.split("::")[0]] ?? "";
 }
 
 /** Le profil Slack d'un statut ; un statut vide l'efface. */

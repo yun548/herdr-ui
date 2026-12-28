@@ -2,94 +2,63 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import {
+  LIGNES,
   MIX,
   PAR_PAGE,
+  PACKS,
+  STATUT_MAX,
   duree,
   expiration,
   finDeJournee,
   glyphe,
   jusqua,
-  lisGlyphes,
-  lisLignes,
   packsDuJour,
   profil,
   statutActuel,
   suggestions,
 } from "../src/packs.js";
 
-// Des données factices, de la même forme que packs.fr.ts et packs.ts.
-const FR = `
-export type FrRow = [code: string, text: string, minutes?: number];
-
-export const FR_ROWS: Record<string, FrRow[]> = {
+// Des données factices, de la forme de LIGNES.
+const lignes = {
   startup: [
-    // un commentaire
-    ["rocket", "Disrupter le café"],
-    ["bulb", "J'itère sur la pause"],
-    ['gem', 'Polir le \\'pitch\\''],
+    { code: "rocket", texte: "Disruptant le café" },
+    { code: "bulb", texte: "Itérant sur la pause" },
+    { code: "gem", texte: "Polissant le pitch" },
   ],
   focus: [
-    ["tomato", "Pomodoriser avec intention",25],
-    ["brain", "Architecturer", 90],
+    { code: "tomato", texte: "Pomodorisant avec intention", minutes: 25 },
+    { code: "brain", texte: "Architecturant", minutes: 90 },
   ],
-  food: [
-    ["pizza", "Pivot nutritionnel du midi", 45],
-  ],
-  away: [
-    ["palm_tree", "Hors ligne"],
-  ],
-  friday: [
-    ["tada", "Vendredi, déploiement interdit"],
-  ],
-  xmas: [
-    ["christmas_tree", "Synergies de fin d'année"],
-  ],
-  weird: [
-    ["pas une ligne"],
-  ],
+  food: [{ code: "pizza", texte: "Pivotant nutritionnellement le midi", minutes: 45 }],
+  away: [{ code: "palm_tree", texte: "Restant hors ligne" }],
+  friday: [{ code: "tada", texte: "Ne déployant rien le vendredi" }],
+  xmas: [{ code: "christmas_tree", texte: "Synergisant la fin d'année" }],
 };
 
-const VERBS = ["Optimiser"];
-`;
-
-const EN = `
-const E: Record<string, string> = {
-  rocket: '🚀', bulb: '💡', gem: '💎',
-  tomato: '🍅', 'palm_tree': '🌴',
-};
-export const GLYPHS: Record<string, string> = {};
-`;
-
-const lignes = lisLignes(FR);
-
-test("lit chaque pack et ses lignes, durées comprises", () => {
-  assert.deepEqual(Object.keys(lignes), ["startup", "focus", "food", "away", "friday", "xmas", "weird"]);
-  assert.equal(lignes.startup.length, 3);
-  assert.deepEqual(lignes.focus[0], { code: "tomato", texte: "Pomodoriser avec intention", minutes: 25 });
-  assert.deepEqual(lignes.away[0], { code: "palm_tree", texte: "Hors ligne" });
+test("les statuts : chaque pack connu et rempli, durées comprises", () => {
+  const ids = PACKS.map((p) => p.id);
+  for (const id of ids) assert.ok(LIGNES[id]?.length > 0, id);
+  assert.deepEqual(Object.keys(LIGNES).filter((id) => !ids.includes(id)), []);
+  const tous = Object.values(LIGNES).flat();
+  assert.ok(tous.length > 800);
+  assert.ok(tous.some((s) => s.minutes > 0));
+  assert.ok(tous.every((s) => s.minutes === undefined || Number.isInteger(s.minutes)));
 });
 
-test("comprend les guillemets simples et les échappements", () => {
-  assert.equal(lignes.startup[2].texte, "Polir le 'pitch'");
+test("les statuts : un émoji Slack connu et un texte au participe présent", () => {
+  for (const { code, texte } of Object.values(LIGNES).flat()) {
+    assert.notEqual(glyphe(code), "", code);
+    assert.ok(texte.length <= STATUT_MAX, texte);
+    assert.match(texte.split(/[\s,:]/)[0], /(ant|ent)$|^(Me|M'|Se|S'|Ne|N'|En|Y)$/i, texte);
+  }
 });
 
-test("ignore une ligne mal formée sans tout faire échouer", () => {
-  assert.deepEqual(lignes.weird, []);
-});
-
-test("rien à lire : aucun pack", () => {
-  assert.deepEqual(lisLignes("du texte sans packs"), {});
-});
-
-test("lit la table des émojis", () => {
-  const g = lisGlyphes(EN);
-  assert.equal(g.rocket, "🚀");
-  assert.equal(g.palm_tree, "🌴");
-  assert.equal(glyphe(g, "rocket"), "🚀");
-  assert.equal(glyphe(g, "inconnu"), "");
-  // Hors des packs : le jeu standard de Slack, teinte de peau ignorée.
-  assert.equal(glyphe(g, "spiral_calendar_pad"), "🗓️");
-  assert.equal(glyphe(g, "wave::skin-tone-3"), "👋");
+test("le caractère d'un émoji, teinte de peau ignorée", () => {
+  assert.equal(glyphe("rocket"), "🚀");
+  assert.equal(glyphe("spiral_calendar_pad"), "🗓️");
+  assert.equal(glyphe("wave::skin-tone-3"), "👋");
+  assert.equal(glyphe("inconnu"), "");
+  assert.equal(glyphe(""), "");
 });
 
 test("les packs du jour : mix d'abord, ceux des autres jours absents", () => {
