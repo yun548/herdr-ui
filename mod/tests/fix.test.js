@@ -10,6 +10,7 @@ import {
   worktreePath,
   worktreeAddArgs,
   peutCorriger,
+  espaceDuDepot,
 } from '../src/fix.js';
 
 /** @param {Partial<import('../src/rows.js').Row>} [over] */
@@ -157,4 +158,63 @@ test('peutCorriger refuse un libellé de merge request non résolu', () => {
   assert.equal(peutCorriger(row()), true);
   assert.equal(peutCorriger(row({ pipeline: { ...row().pipeline, branch: '!9994' } })), false);
   assert.equal(peutCorriger(row({ failed: null })), false);
+});
+
+/* --- espaceDuDepot : un seul space par dépôt ------------------------------ */
+
+const DEPOT = '/u/Documents/mon-app';
+const WT = '/u/.herdr/worktrees/mon-app';
+
+/** @param {Partial<import('herdr').SpaceInfo>} over */
+function espace(over) {
+  return { id: 's', name: 'mon-app', named: false, folder: DEPOT, machine: null, active: false, tabs: [], ...over };
+}
+
+test('espaceDuDepot : aucun space du dépôt, rien', () => {
+  const ailleurs = [espace({ id: 'a', folder: '/u/Documents/autre', name: 'autre' }), espace({ id: 'h', folder: '' })];
+  assert.equal(espaceDuDepot(ailleurs, DEPOT, WT), null);
+  assert.equal(espaceDuDepot([], DEPOT, WT), null);
+});
+
+test('espaceDuDepot : le space du dossier du dépôt', () => {
+  const s = [espace({ id: 'a', folder: '/u/Documents/autre' }), espace({ id: 'b' })];
+  assert.equal(espaceDuDepot(s, DEPOT, WT)?.id, 'b');
+});
+
+test('espaceDuDepot : une barre finale ne change rien', () => {
+  assert.equal(espaceDuDepot([espace({ id: 'b', folder: `${DEPOT}/` })], `${DEPOT}/`, `${WT}/`)?.id, 'b');
+});
+
+test('espaceDuDepot : le space qui porte le nom du dépôt passe avant un space renommé autrement', () => {
+  const s = [espace({ id: 't', named: true, name: 'T' }), espace({ id: 'b' })];
+  assert.equal(espaceDuDepot(s, DEPOT, WT)?.id, 'b');
+});
+
+test('espaceDuDepot : un space nommé comme le dépôt compte, même créé ailleurs', () => {
+  const s = [espace({ id: 't', named: true, name: 'T' }), espace({ id: 'n', named: true, name: 'Mon-App', folder: '/u' })];
+  assert.equal(espaceDuDepot(s, DEPOT, WT)?.id, 'n');
+});
+
+test('espaceDuDepot : à défaut, un space renommé du dossier du dépôt', () => {
+  assert.equal(espaceDuDepot([espace({ id: 't', named: true, name: 'T' })], DEPOT, WT)?.id, 't');
+});
+
+test('espaceDuDepot : à défaut, un space ouvert dans une worktree du dépôt ou un sous-dossier', () => {
+  assert.equal(espaceDuDepot([espace({ id: 'w', folder: `${WT}/fix-x`, name: 'fix-x' })], DEPOT, WT)?.id, 'w');
+  assert.equal(espaceDuDepot([espace({ id: 'd', folder: `${DEPOT}/front`, name: 'front' })], DEPOT, WT)?.id, 'd');
+});
+
+test('espaceDuDepot : un dossier voisin au nom proche ne compte pas', () => {
+  const s = [espace({ id: 'v', folder: `${DEPOT}-v2`, name: 'mon-app-v2' }), espace({ id: 'w', folder: `${WT}-v2/x`, name: 'x' })];
+  assert.equal(espaceDuDepot(s, DEPOT, WT), null);
+});
+
+test('espaceDuDepot : un space d\'une autre machine ne compte pas', () => {
+  assert.equal(espaceDuDepot([espace({ id: 'r', machine: 'serveur' })], DEPOT, WT), null);
+});
+
+test('espaceDuDepot : à rang égal, le space affiché, sinon le premier', () => {
+  const s = [espace({ id: 'b1' }), espace({ id: 'b2', active: true })];
+  assert.equal(espaceDuDepot(s, DEPOT, WT)?.id, 'b2');
+  assert.equal(espaceDuDepot([espace({ id: 'b1' }), espace({ id: 'b2' })], DEPOT, WT)?.id, 'b1');
 });

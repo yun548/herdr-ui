@@ -199,3 +199,60 @@ export function worktreeAddArgs(path, branch, localExists) {
 export function peutCorriger(row) {
   return Boolean(row.failed) && !/^!\d+$/.test(row.pipeline.branch);
 }
+
+/* ------------------------------------------------------------------ *
+ * Un seul space par dépôt.
+ *
+ * Une correction ouvre un onglet dans le space qui tient déjà le dépôt, qu'elle
+ * parte du dépôt principal ou d'une worktree, au lieu d'ajouter un space à
+ * chaque clic.
+ * ------------------------------------------------------------------ */
+
+const sansBarre = (/** @type {string} */ p) => String(p ?? '').replace(/\/+$/, '');
+const dans = (/** @type {string} */ dossier, /** @type {string} */ racine) =>
+  Boolean(racine) && (dossier === racine || dossier.startsWith(`${racine}/`));
+
+/**
+ * Le space où ranger le travail d'un dépôt, ou `null` s'il n'en a aucun. Par
+ * ordre de préférence :
+ *   1. un space du dossier du dépôt qui s'appelle comme lui (non renommé, ou
+ *      renommé du nom du dépôt) ;
+ *   2. un space renommé du nom du dépôt, où qu'il ait été créé ;
+ *   3. un autre space du dossier du dépôt ;
+ *   4. un space ouvert dans une worktree du dépôt ou un de ses sous-dossiers.
+ * À rang égal, le space affiché, sinon le premier de la liste. Seuls comptent
+ * les spaces de cette machine : le dépôt n'existe pas ailleurs.
+ *
+ * @param {{ id: string, name: string, named: boolean, folder: string, machine: string | null, active: boolean }[]} espaces
+ * @param {string} principal le dossier du dépôt principal
+ * @param {string} racineWorktrees le dossier qui tient les worktrees de ce dépôt
+ * @returns {typeof espaces[number] | null}
+ */
+export function espaceDuDepot(espaces, principal, racineWorktrees) {
+  const depot = sansBarre(principal);
+  const worktrees = sansBarre(racineWorktrees);
+  const nom = depot.split('/').pop()?.toLowerCase() ?? '';
+
+  const rang = (/** @type {typeof espaces[number]} */ s) => {
+    if (s.machine) return null;
+    const dossier = sansBarre(s.folder);
+    const sonNom = s.named && s.name.toLowerCase() === nom;
+    if (dossier === depot && (!s.named || sonNom)) return 1;
+    if (sonNom) return 2;
+    if (dossier === depot) return 3;
+    if (dans(dossier, depot) || dans(dossier, worktrees)) return 4;
+    return null;
+  };
+
+  let meilleur = null;
+  let meilleurRang = Infinity;
+  for (const s of espaces) {
+    const r = rang(s);
+    if (r === null) continue;
+    if (r < meilleurRang || (r === meilleurRang && s.active && !meilleur?.active)) {
+      meilleur = s;
+      meilleurRang = r;
+    }
+  }
+  return meilleur;
+}

@@ -23,6 +23,7 @@ import {
   shared,
   agents,
   panes,
+  spaces,
 } from "herdr";
 
 import { selectVisible } from "./src/select.js";
@@ -41,6 +42,7 @@ import {
   worktreePath,
   worktreeAddArgs,
   peutCorriger,
+  espaceDuDepot,
 } from "./src/fix.js";
 
 /**
@@ -49,6 +51,7 @@ import {
  * `ansi1` tire vers le rose : un rouge franc, aussi clair que la palette.
  */
 const ROUGE_ECHEC = "#f2655f";
+
 
 /*
  * Rien de personnel ici : les projets suivis et le dossier des clones viennent
@@ -227,20 +230,55 @@ export default class Pipelines extends View {
         const trace = await fetchTrace(p.project, row.failed.id, glab).catch(() => "");
         const dossier = worktree ? await this.creerWorktree(p, principal) : principal;
 
-        // Sans `name`, l'espace suit son dossier et se range sous son dépôt —
-        // c'est ce que fait le mod worktree livré avec Herdr.
-        run("space.new", {
+        const reglages = await readTextFile(`${appHome()}/settings.json`).catch(() => null);
+        const ou = this.lancerDansLeDepot(p, principal, reglages, {
           folder: dossier,
           argv: agent.run,
           task: buildFixPrompt(row, trace, { surLaBranche: worktree }),
         });
-        this.message = "correction confiée à un agent";
+        this.message = `correction confiée à un agent, ${ou}`;
       } catch (e) {
         this.message = null;
         this.error = String(e?.message ?? e);
       }
       cx.notify();
     });
+  }
+
+  /**
+   * Un seul space par dépôt : l'agent ouvre un onglet dans le space qui tient
+   * déjà le dépôt, qu'il travaille dans le dépôt principal ou dans une worktree.
+   * Sans space pour ce dépôt, on en crée un sur le dossier du dépôt — jamais sur
+   * celui d'une worktree, qui passerait sinon pour un second space du dépôt.
+   * Rend où l'agent est parti, pour le message du pied.
+   */
+  lancerDansLeDepot(p, principal, reglages, lancement) {
+    // Lue sans exiger un settings.json valide : ici elle ne sert qu'à
+    // reconnaître un space ouvert dans une worktree du dépôt.
+    let racineDepot = "";
+    try {
+      racineDepot = `${worktreeRoot(reglages, home())}/${repoName(p.project)}`;
+    } catch {}
+
+    const espace = espaceDuDepot(spaces(), principal, racineDepot);
+    if (espace) {
+      run("tab.new", { space: espace.id, ...lancement });
+      return `onglet dans ${espace.name}`;
+    }
+
+    if (lancement.folder === principal) {
+      run("space.new", lancement);
+      return "nouveau space";
+    }
+
+    // Worktree sans space du dépôt : le space prend le dossier du dépôt, l'agent
+    // un onglet dans la worktree. Le nouveau space prend le focus, donc un
+    // tab.new sans `space` y atterrit aussi si la liste n'est pas encore à jour.
+    const avant = new Set(spaces().map((s) => s.id));
+    run("space.new", { folder: principal });
+    const neuf = spaces().find((s) => !avant.has(s.id));
+    run("tab.new", neuf ? { space: neuf.id, ...lancement } : lancement);
+    return "nouveau space";
   }
 
   /**
@@ -393,6 +431,7 @@ export default class Pipelines extends View {
           .flex_1()
           .min_w_0()
           .truncate()
+          
           .text_size(12)
           .text_color(echoue ? ROUGE_ECHEC : t.dim)
           .child(this.detail(row)),
@@ -522,6 +561,7 @@ export default class Pipelines extends View {
       .items_center()
       .border_t(1)
       .border_color(t.border)
+      
       .text_size(11.5)
       .text_color(t.muted)
       .children(
