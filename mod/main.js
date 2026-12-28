@@ -8,7 +8,7 @@
  */
 
 import { View, div } from "gpui-kit";
-import { v_flex, h_flex, Progress, ProgressTrack, ProgressIndicator } from "gpui-base";
+import { v_flex, h_flex } from "gpui-base";
 import {
   exec,
   theme,
@@ -20,12 +20,18 @@ import {
   appHome,
   run,
   setShared,
+  shared,
+  agents,
+  panes,
 } from "herdr";
 
 import { selectVisible } from "./src/select.js";
-import { needsJobs, buildRow, markOf } from "./src/rows.js";
+import { needsJobs, buildRow } from "./src/rows.js";
 import { fetchPipelines, fetchJobs, retryJob, fetchTrace, fetchUsername } from "./src/gitlab.js";
 import { etatLed, pireEtat } from "./src/etat.js";
+import { grouperParEtat, compterParEtat } from "./src/groupes.js";
+import { ageLabel, luIlYA } from "./src/age.js";
+import { agentSurBranche, couleurEspace } from "./src/agents.js";
 import { lireConfig, CONFIG_FICHIER } from "./src/config.js";
 import {
   buildFixPrompt,
@@ -42,6 +48,9 @@ import {
  * de ~/.config/herdr-app/pipelines.json (src/config.js), l'identifiant GitLab
  * du compte connecté à glab (fetchUsername).
  */
+
+/** Le « lu il y a … » du pied se rafraîchit sans attendre la lecture suivante. */
+const AGE_MS = 10_000;
 
 /** Assez souvent pour suivre un pipeline, assez rare pour ne pas fâcher l'API. */
 const CADENCE_MS = 30_000;
@@ -99,6 +108,10 @@ export default class Pipelines extends View {
       // Fenêtre cachée : rien à montrer, donc rien à demander à GitLab.
       if (win()?.visible === false) return;
       this.refresh(cx);
+    });
+    cx.timer.every(AGE_MS, (cx) => {
+      if (win()?.visible === false) return;
+      cx.notify();
     });
   }
 
@@ -242,6 +255,7 @@ export default class Pipelines extends View {
     return chemin;
   }
 
+
   render(cx) {
     const t = theme();
 
@@ -250,150 +264,254 @@ export default class Pipelines extends View {
       .bg(t.chrome)
       .text_size(15)
       .child(this.corps(t, cx))
-      .child(this.pied(t));
+      .child(this.pied(t, cx));
   }
 
   corps(t, cx) {
     if (this.chargement && this.rows.length === 0) {
-      return v_flex().p(10).child(div().text_color(t.dim).child("Lecture de GitLab…"));
+      return v_flex().flex_1().p(10).child(div().text_color(t.dim).child("Lecture de GitLab…"));
     }
 
     // L'erreur s'affiche en pied : « aucun pipeline » mentirait.
-    if (this.rows.length === 0 && this.error) return v_flex();
+    if (this.rows.length === 0 && this.error) return v_flex().flex_1();
 
     if (this.rows.length === 0) {
       return v_flex()
+        .flex_1()
         .p(10)
         .child(div().text_color(t.dim).child("Aucun pipeline des 4 dernières heures."));
     }
 
+    // Lus une fois par rendu : tous les agents et leurs panes, pour toutes les lignes.
+    const contexte = {
+      now: new Date(),
+      agents: agents(),
+      panes: panes(),
+      couleurs: shared("space.colors") ?? {},
+    };
+
     return v_flex()
-      .p(6)
-      .gap(2)
-      .children(this.rows.map((row) => this.ligne(row, t, cx)));
-  }
-
-  /** Une ligne : la marque d'état, la branche, puis ce qu'il faut en dire. */
-  ligne(row, t, cx) {
-    const p = row.pipeline;
-    const echoue = p.status === "failed";
-
-    const ligne = h_flex()
-      .id(`p-${p.id}`)
+      .id("pipelines-liste")
+      .flex_1()
+      .min_h_0()
+      .overflow_y_scroll()
       .px(8)
-      .py(7)
+      .py(10)
       .gap(10)
-      .rounded(5)
-      .hover((s) => s.bg(t.hover))
-      .on_click(() => this.ouvrir(p.webUrl))
-      .child(this.marque(p, t))
-      .child(
-        // flex_1 + min_w_0 : un nom de branche long se tronque au lieu de
-        // pousser le bouton Relancer hors du panneau.
-        v_flex()
-          .flex_1()
-          .min_w_0()
-          .gap(1)
-          .child(div().truncate().text_color(t.foreground).child(p.branch))
-          .child(div().truncate().text_color(t.dim).text_size(13).child(this.detail(row)))
-          .child(this.barre(row, t)),
+      .children(
+        grouperParEtat(this.rows).map((g) =>
+          v_flex()
+            .gap(2)
+            .child(this.titre(g.titre, g.rows.length, t))
+            .children(g.rows.map((row) => this.ligne(row, g.cle, t, contexte))),
+        ),
       );
-
-    // Relancer n'a de sens que sur un échec dont on connaît le job fautif.
-    if (!echoue || !row.failed) return ligne;
-
-    // Corriger ici, corriger ailleurs, relancer : les trois serrés ensemble,
-    // pour que le grand écart de la ligne reste entre la branche et eux.
-    // Relancer marche sur l'identifiant du job, donc toujours ; corriger a
-    // besoin d'une vraie branche où envoyer l'agent.
-    const actions = h_flex().gap(2).flex_none();
-    if (peutCorriger(row)) {
-      actions
-        .child(this.bouton(`f-${p.id}`, "✎", (_e, cx) => this.corriger(row, { worktree: false }, cx), t))
-        .child(this.bouton(`w-${p.id}`, "⑂", (_e, cx) => this.corriger(row, { worktree: true }, cx), t));
-    }
-
-    return ligne.child(
-      actions.child(this.bouton(`r-${p.id}`, "↻", (_e, cx) => this.relancer(row, cx), t)),
-    );
   }
 
-  /** Un bouton d'action de ligne : tous la même forme, seul le glyphe change. */
-  bouton(id, glyphe, onClick, t) {
-    return div()
-      .id(id)
-      .px(7)
-      .py(3)
-      .rounded(5)
-      .text_size(17)
-      .flex_none()
-      .text_color(t.muted)
-      .hover((s) => s.bg(t.raised).text_color(t.accent))
-      .on_click(onClick)
-      .child(glyphe);
+  /** Titre de section façon sérigraphie : libellé encadré, effectif, puis un filet. */
+  titre(libelle, n, t) {
+    return h_flex()
+      .items_center()
+      .gap(8)
+      .px(6)
+      .pt(4)
+      .pb(6)
+      .child(
+        div()
+          .flex_none()
+          .px(5)
+          .rounded(2)
+          .border(1)
+          .border_color(t.muted)
+          .text_size(9.5)
+          .line_height("14px")
+          .font_semibold()
+          .text_color(t.foreground)
+          .child(libelle.toUpperCase()),
+      )
+      .child(div().text_color(t.dim).text_size(11).child(String(n)))
+      .child(div().flex_1().h(1).bg(t.border));
   }
 
   /**
-   * Une barre fine sous le détail, pour ce qui tourne : la part des jobs
-   * terminés. Rien sinon — un pipeline fini ou en attente n'avance pas.
+   * Une ligne. Première ligne : LED, branche, âge. En dessous — sauf pour les
+   * pipelines terminés ou en attente, qui tiennent sur une seule ligne — l'agent
+   * qui travaille sur la branche, les cellules de jobs, puis le détail et les
+   * clés d'action.
    */
-  barre(row, t) {
-    if (markOf(row.pipeline.status) !== "tourne" || row.ratio === null) return div();
-    const pct = Math.round(row.ratio * 100);
+  ligne(row, section, t, ctx) {
+    const p = row.pipeline;
+    const echoue = p.status === "failed";
 
-    return Progress.new(`b-${row.pipeline.id}`)
-      .value(pct)
-      .mt(4)
+    const ligne = v_flex()
+      .id(`p-${p.id}`)
+      .px(8)
+      .py(7)
+      .gap(5)
+      .rounded(6)
+      // Toujours une bordure, transparente au repos : le survol n'a rien à décaler.
+      .border(1)
+      .border_color("#00000000")
+      .hover((s) => s.border_color(t.border))
+      .on_click(() => this.ouvrir(p.webUrl))
       .child(
-        ProgressTrack.new()
-          .w_full()
-          .h(3)
-          .rounded(2)
-          .overflow_hidden()
-          .bg(t.border)
+        h_flex()
+          .items_center()
+          .gap(9)
+          .child(this.marque(p, t))
+          // flex_1 + min_w_0 : un nom de branche long se tronque au lieu de
+          // pousser l'âge hors du panneau.
+          .child(div().flex_1().min_w_0().truncate().text_size(13.5).text_color(t.foreground).child(p.branch))
           .child(
-            ProgressIndicator.new()
-              .h_full()
-              .w(`${pct}%`)
-              .rounded(2)
-              .bg(t.working)
-              .transition("width", 400),
+            div().flex_none().text_size(11.5).text_color(t.dim).child(ageLabel(p.status, p.updatedAt, ctx.now)),
           ),
       );
+
+    if (section === "termine") return ligne;
+
+    const dessous = v_flex().gap(5).pl(21);
+    const agent = agentSurBranche(p.branch, ctx.agents, ctx.panes);
+    if (agent) dessous.child(this.agent(agent, t, ctx));
+    if (row.cells.length > 0) dessous.child(this.cellules(row.cells, t));
+
+    const detail = h_flex()
+      .items_center()
+      .gap(6)
+      .child(
+        div()
+          .flex_1()
+          .min_w_0()
+          .truncate()
+          .text_size(12)
+          .text_color(echoue ? t.blocked : t.dim)
+          .child(this.detail(row)),
+      );
+
+    // Relancer n'a de sens que sur un échec dont on connaît le job fautif.
+    // Relancer marche sur l'identifiant du job, donc toujours ; corriger a
+    // besoin d'une vraie branche où envoyer l'agent.
+    if (echoue && row.failed) {
+      const actions = h_flex().gap(4).flex_none();
+      if (peutCorriger(row)) {
+        actions
+          .child(this.cle(`f-${p.id}`, "✎", "Corriger ici", (_e, cx) => this.corriger(row, { worktree: false }, cx), t))
+          .child(
+            this.cle(`w-${p.id}`, "⑂", "Corriger dans un worktree", (_e, cx) => this.corriger(row, { worktree: true }, cx), t),
+          );
+      }
+      actions.child(this.cle(`r-${p.id}`, "↻", "Relancer le job", (_e, cx) => this.relancer(row, cx), t));
+      detail.child(actions);
+    }
+
+    return ligne.child(dessous.child(detail));
   }
 
-  /** La LED d'état (même code dans chaque mod) : douille de 12 px et un repère par état. */
+  /** Une clé d'action : 24×22, filet, glyphe. Le clic ne remonte pas à la ligne. */
+  cle(id, glyphe, infobulle, onClick, t) {
+    return div()
+      .id(id)
+      .w(24)
+      .h(22)
+      .flex_none()
+      .flex()
+      .items_center()
+      .justify_center()
+      .rounded(3)
+      .border(1)
+      .border_color(t.input)
+      .text_size(12)
+      .text_color(t.foreground)
+      .tooltip(infobulle)
+      .hover((s) => s.bg(t.hover))
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+      // Le cx du clic, jamais celui du rendu : il serait périmé.
+      .on_click((e, cx) => {
+        cx.stop_propagation();
+        onClick(e, cx);
+      })
+      .child(glyphe);
+  }
+
+  /** L'agent de la branche : marque du space, LED d'état, nom de l'onglet. Un clic le met au premier plan. */
+  agent(a, t, ctx) {
+    return h_flex()
+      .id(`a-${a.pane}`)
+      .self_start()
+      .items_center()
+      .gap(6)
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+      .on_click((_e, cx) => {
+        cx.stop_propagation();
+        run("pane.focus", { pane: a.pane });
+      })
+      .child(div().size(8).flex_none().rounded(2).bg(couleurEspace(t, ctx.couleurs, a.space, t.accent)))
+      .child(this.led(a.status, t, 10))
+      .child(div().truncate().text_size(12).text_color(t.muted).child(a.tab_name || a.title));
+  }
+
+  /** Un job, une cellule : fini, en cours, en échec, ou pas encore. */
+  cellules(cells, t) {
+    const fond = { done: t.done, running: t.working, failed: t.blocked, pending: t.raised };
+    return h_flex()
+      .gap(2)
+      .children(cells.map((c) => div().flex_1().h(6).rounded(1).bg(fond[c])));
+  }
+
+  /** La LED d'état (même code dans chaque mod) : douille de `taille` px et un repère par état. */
+  led(etat, t, taille = 12) {
+    const k = taille / 12;
+    const socle = div()
+      .size(taille)
+      .flex_none()
+      .flex()
+      .items_center()
+      .justify_center()
+      .rounded_full()
+      .bg("#0000004d");
+    if (etat === "working") return socle.child(div().size(8 * k).rounded_full().bg(t.working));
+    if (etat === "blocked") return socle.child(div().size(7 * k).rounded(1).bg(t.blocked));
+    if (etat === "done") return socle.child(div().size(8 * k).rounded_full().border(1.5).border_color(t.done));
+    return socle.child(div().size(5 * k).rounded_full().bg((t.idle ?? t.dim) + "80"));
+  }
+
   marque(p, t) {
-    const etat = etatLed(p.status);
-    const socle = div().size(12).flex_none().flex().items_center().justify_center().rounded_full().bg("#0000004d");
-    if (etat === "working") return socle.child(div().size(8).rounded_full().bg(t.working));
-    if (etat === "blocked") return socle.child(div().size(7).rounded(1).bg(t.blocked));
-    if (etat === "done") return socle.child(div().size(8).rounded_full().border(1.5).border_color(t.done));
-    return socle.child(div().size(5).rounded_full().bg(t.idle + "80"));
+    return this.led(etatLed(p.status), t);
   }
 
   detail(row) {
     if (row.failed) return row.failed.name;
-    if (markOf(row.pipeline.status) === "attend") return "attend un déclenchement";
     if (row.progress) return row.progress;
     return row.pipeline.project.split("/").pop() ?? "";
   }
 
-  pied(t) {
-    if (this.error) {
-      return v_flex()
-        .px(10)
-        .py(6)
-        .border_t_1()
-        .border_color(t.border)
-        .child(div().text_color(t.ansi1).text_size(13).child(this.error));
-    }
-    if (this.message) {
-      return v_flex()
-        .px(10)
-        .py(6)
-        .child(div().text_color(t.accent).text_size(13).child(this.message));
-    }
-    return div();
+  /** Le pied : les effectifs par état, puis l'erreur / le message / la fraîcheur, puis ↻. */
+  pied(t, cx) {
+    const droite = this.error
+      ? h_flex().flex_1().min_w_0().justify_end().text_size(11.5).text_color(t.blocked).child(div().truncate().child(this.error))
+      : h_flex()
+          .flex_1()
+          .min_w_0()
+          .justify_end()
+          .text_size(11.5)
+          .text_color(this.message ? t.accent : t.dim)
+          .child(div().truncate().child(this.message ?? luIlYA(this.vuA, new Date())));
+
+    return h_flex()
+      .flex_none()
+      .h(34)
+      .px(12)
+      .gap(9)
+      .items_center()
+      .border_t(1)
+      .border_color(t.border)
+      .text_size(11.5)
+      .text_color(t.muted)
+      .children(
+        compterParEtat(this.rows).map(({ etat, n }) =>
+          h_flex().items_center().gap(4).child(this.led(etat, t, 10)).child(String(n)),
+        ),
+      )
+      .child(droite)
+      .child(this.cle("pied-refresh", "↻", "Relire GitLab", (_e, cx) => this.refresh(cx), t));
   }
 }

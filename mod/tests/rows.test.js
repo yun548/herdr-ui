@@ -105,3 +105,34 @@ test('un pipeline manual attend, il ne tourne pas', () => {
 test('un pipeline scheduled attend aussi', () => {
   assert.equal(markOf('scheduled'), 'attend');
 });
+
+import { cellulesOf } from '../src/rows.js';
+
+test('cellulesOf : ordre du pipeline (id croissant) et un état par job', () => {
+  const jobs = [
+    { id: 4, name: 'd', status: 'created', stage: 'x' },
+    { id: 3, name: 'c', status: 'manual', stage: 'x' },
+    { id: 2, name: 'b', status: 'running', stage: 'x' },
+    { id: 1, name: 'a', status: 'success', stage: 'x' },
+    { id: 0, name: 'z', status: 'failed', stage: 'x' },
+  ];
+  assert.deepEqual(cellulesOf(jobs), ['failed', 'done', 'running', 'pending', 'pending']);
+});
+
+test('cellulesOf : au-delà du maximum, paquets contigus (failed > running > done > pending)', () => {
+  const jobs = Array.from({ length: 8 }, (_, i) => ({ id: i, name: 'j', status: 'success', stage: 's' }));
+  jobs[5].status = 'failed';
+  jobs[2].status = 'running';
+  jobs[7].status = 'pending';
+  assert.deepEqual(cellulesOf(jobs, 4), ['done', 'running', 'failed', 'pending']);
+});
+
+test('buildRow garde les cellules, y compris sur un échec', () => {
+  const jobs = [
+    { id: 1, name: 'a', status: 'success', stage: 's' },
+    { id: 2, name: 'b', status: 'failed', stage: 's' },
+  ];
+  const row = buildRow({ id: 1, status: 'failed', project: 'g/p', branch: 'b' }, jobs);
+  assert.deepEqual(row.cells, ['done', 'failed']);
+  assert.deepEqual(buildRow({ id: 2, status: 'success' }, null).cells, []);
+});
