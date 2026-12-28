@@ -440,6 +440,12 @@
                               "titre": "Prod",
                               "compte": "prod.compte",
                               "vif": true
+                            },
+                            {
+                              "id": "claukki-body",
+                              "titre": "Claukki",
+                              "compte": "claukki.compte",
+                              "vif": true
                             }
                           ]
                         }
@@ -472,6 +478,13 @@
                           "type": "block",
                           "content": {
                             "mod": "prod"
+                          }
+                        },
+                        {
+                          "id": "claukki-body",
+                          "type": "block",
+                          "content": {
+                            "mod": "claukki"
                           }
                         }
                       ]

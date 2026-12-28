@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """
-Met la colonne Pipelines en onglets : « Pipelines », « Slack » et « Prod ».
+Met la colonne Pipelines en onglets : « Pipelines », « Slack », « Prod » et « Claukki ».
 
 La colonne `pipelines` (posée par ancrer-pipelines.py) devient une barre
 d'onglets (mod `onglets`) au-dessus d'un `stack` qui tient le panneau
-Pipelines, l'onglet Slack (mod `slack-inbox`) et l'onglet Prod (mod `prod`),
+Pipelines, l'onglet Slack (mod `slack-inbox`), l'onglet Prod (mod `prod`) et l'onglet
+Claukki (mod `claukki`),
 comme Files/Changes. Une colonne déjà en onglets reçoit les onglets qui lui
 manquent.
 
@@ -35,6 +36,7 @@ ONGLETS = {
                 {"id": "pipelines-body", "titre": "Pipelines", "compte": "pipelines.compte"},
                 {"id": "slack-body", "titre": "Slack", "compte": "slack-inbox.compte", "vif": True},
                 {"id": "prod-body", "titre": "Prod", "compte": "prod.compte", "vif": True},
+                {"id": "claukki-body", "titre": "Claukki", "compte": "claukki.compte", "vif": True},
             ],
         },
     },
@@ -42,7 +44,8 @@ ONGLETS = {
 
 SLACK = {"id": "slack-body", "type": "block", "content": {"mod": "slack-inbox"}}
 PROD = {"id": "prod-body", "type": "block", "content": {"mod": "prod"}}
-CORPS_ONGLETS = [SLACK, PROD]
+CLAUKKI = {"id": "claukki-body", "type": "block", "content": {"mod": "claukki"}}
+CORPS_ONGLETS = [SLACK, PROD, CLAUKKI]
 
 
 def trouve(noeud, identifiant):
@@ -104,7 +107,7 @@ def main(nom):
     mise_en_page = json.loads(chemin.read_text())
     if greffe(mise_en_page):
         chemin.write_text(json.dumps(mise_en_page, indent=2, ensure_ascii=False))
-        print(f"{nom} : onglets Pipelines / Slack / Prod à jour")
+        print(f"{nom} : onglets Pipelines / Slack / Prod / Claukki à jour")
     else:
         print(f"{nom} : déjà à jour")
 

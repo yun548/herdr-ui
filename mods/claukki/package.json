@@ -1,0 +1,10 @@
+{
+  "name": "herdr-ui-claukki-mod",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Mod Herdr : l'onglet Claukki — les tickets bloqués, confiés à Claude qui suit le skill claukki-tickets-bloques",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

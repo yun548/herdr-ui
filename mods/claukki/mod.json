@@ -1,0 +1,7 @@
+{
+  "place": "none",
+  "title": "Claukki",
+  "palette": [
+    { "title": "Claukki : tickets bloqués", "command": "layout.select", "args": { "stack": "droite-corps", "child": "claukki-body" }, "words": "claukki tickets bloques blocked debloquer resume ci" }
+  ]
+}

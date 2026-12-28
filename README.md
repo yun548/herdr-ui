@@ -3,8 +3,9 @@
 Des mods pour Herdr qui transforment la fenêtre en poste de
 pilotage pour Claude Code : spaces et agents dans une seule colonne, statut
 Slack, limites d'usage Claude, et à droite les pipelines GitLab, un onglet
-Slack pour traiter tes messages sans ouvrir Slack, et un onglet Prod qui
-surveille les erreurs dans l'heure qui suit une mise en production.
+Slack pour traiter tes messages sans ouvrir Slack, un onglet Prod qui
+surveille les erreurs dans l'heure qui suit une mise en production, et un
+onglet Claukki pour les tickets bloqués.
 
 | Mod | Ce qu'il fait |
 | --- | --- |
@@ -14,7 +15,8 @@ surveille les erreurs dans l'heure qui suit une mise en production.
 | `mod/` (pipelines) | Colonne de droite : les dernières pipelines GitLab de tes branches |
 | `mods/slack-inbox` | Onglet « Slack » à droite : DM et canaux privés qui attendent ta réponse, résumé des canaux publics (tech, dev, ou toi), réponses proposées par Claude et relues avant envoi |
 | `mods/prod` | Onglet « Prod » à droite : après une MEP, un verdict (pic, bugs probables, rien d'anormal), une ligne par service, les bugs probables à corriger et les erreurs attendues à faire taire (une session Claude chacun), lues dans Loki via Grafana |
-| `mods/onglets` | La barre d'onglets Pipelines / Slack / Prod au-dessus de la colonne de droite |
+| `mods/claukki` | Onglet « Claukki » à droite : les tickets Claukki bloqués et « Débloquer avec Claude », une session dans claukki-dashboard qui suit le skill `claukki-tickets-bloques` |
+| `mods/onglets` | La barre d'onglets Pipelines / Slack / Prod / Claukki au-dessus de la colonne de droite |
 | `mods/depot` | Palette « Donner un fichier à Claude » |
 | `mods/barre-onglets` | La barre d'onglets du haut : un voyant d'état par onglet, son numéro ⌘1…9 dessous, un filet d'accent jusqu'à Files / Changes |
 | `mods/entete-pane` | L'en-tête de chaque pane : le programme dans une étiquette, pleine quand le pane a le focus, le nom du pane à côté |
@@ -59,6 +61,7 @@ Grafana et ton compte GitLab restent sur ta machine.
    ln -sfn "$PWD/mods/depot"        $M/depot
    ln -sfn "$PWD/mods/slack-inbox"  $M/slack-inbox
    ln -sfn "$PWD/mods/prod"         $M/prod
+   ln -sfn "$PWD/mods/claukki"      $M/claukki
    ln -sfn "$PWD/mods/onglets"      $M/onglets
    ln -sfn "$PWD/mods/barre-onglets" $M/barre-onglets
    ln -sfn "$PWD/mods/entete-pane"  $M/entete-pane
@@ -173,7 +176,23 @@ Grafana et ton compte GitLab restent sur ta machine.
       security add-generic-password -U -a herdr -s herdr-grafana -w
       ```
 
-8. **Redémarrer Herdr** pour charger les mods :
+8. **Brancher Claukki** (facultatif, pour l'onglet Claukki). Il lit l'API
+   avec le jeton de ton clone de claukki-dashboard (`dashboard/.env.local` :
+   `CLAUKKI_API_URL`, `CLAUKKI_API_TOKEN`), comme le skill. Dans
+   `~/.config/herdr-app/claukki.json`, tout est facultatif :
+
+   ```json
+   {
+     "depot": "~/Documents/claukki-dashboard",
+     "acteur": "toi@exemple.com",
+     "dashboard": "https://claukki.exemple.com"
+   }
+   ```
+
+   `acteur` : l'email admin passé en `X-Claukki-Actor` (sans lui, Claude te le
+   demande) ; `dashboard` : ajoute le lien vers la page du ticket.
+
+9. **Redémarrer Herdr** pour charger les mods :
 
    ```sh
    herdr-app do app.restart
@@ -198,6 +217,8 @@ Grafana et ton compte GitLab restent sur ta machine.
   probables, erreurs attendues et connues (un clic déplie une erreur). Pendant
   l'heure qui suit une MEP, il se relit chaque minute.
   « Pas de jeton Grafana » : l'étape 7 n'est pas faite.
+- L'onglet **Claukki** compte les tickets bloqués ; un
+  clic déplie un ticket. « Pas de jeton Claukki » : l'étape 8 n'est pas faite.
 
 ## Mettre à jour
 
@@ -225,7 +246,7 @@ redémarrage de Herdr charge le nouveau code d'un mod.
 - **Ne modifie jamais un mod livré** dans `~/.config/herdr-app/mods/` : le
   prochain démarrage l'écrase. Fais-en un mod à toi, lié comme à l'étape 2.
 - **Tests** : `npm test` dans `mods/usage`, `mods/slack-status`, `mods/slack-inbox`,
-  `mods/prod`, `mods/depot`, `mods/sheet-tree` et `mod/`. `herdr-app check <dossier du mod>` charge un mod une fois et dit
+  `mods/prod`, `mods/claukki`, `mods/depot`, `mods/sheet-tree` et `mod/`. `herdr-app check <dossier du mod>` charge un mod une fois et dit
   ce qui ne va pas.
 - **Les statuts Slack** vivent dans `mods/slack-status/src/statuts.js` :
   les packs français de switchboard, recopiés et réécrits au participe
@@ -269,6 +290,19 @@ redémarrage de Herdr charge le nouveau code d'un mod.
   toutes les 5 min. Le cache vit dans `~/.config/herdr-app/data/prod/`. Pour
   revoir une MEP passée telle qu'elle était à un instant donné, sans toucher au
   cache : `node mods/prod/releve.mjs rejouer 2026-12-28T10:00:00Z`.
+- **L'onglet Claukki et Claude** : le panneau ne débloque rien lui-même.
+  **Débloquer avec Claude** (un ticket) et **Tout confier à Claude** (tous les
+  bloqués) ouvrent une session Claude dans le dépôt
+  claukki-dashboard, dans son space s'il en a un, avec un premier message qui
+  appelle le skill `claukki-tickets-bloques` : santé de la CI, conclusion du
+  dernier job, puis `resume`, relance de pipeline ou demande de modification.
+  Claude te demande avant tout `restart`, `unblock` ou `RESOLVE MERGE
+  CONFLICT`. L'étiquette « Claude » sur un ticket dit qu'il lui a été confié
+  depuis le lancement de Herdr. Relevé toutes les 2 min (API Claukki, puis
+  `glab` pour les MR des bloqués et des tickets en CI).
+  Un ticket encore en CI dont le pipeline est rouge reste dans « En cours »
+  (son état s'affiche en rouge) : le contrôle CI de Claukki tourne encore, il
+  le corrige ou le bloque lui-même.
 - **Polices et graisse** : le texte des mods est en Inter, en 500 (Medium),
   posé à la racine de chaque vue (`POIDS`) ; les graisses explicites (titres
   en semi-gras) restent. Le petit texte gris (âges, compteurs, détails, pieds)
