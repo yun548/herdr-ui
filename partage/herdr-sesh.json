@@ -36,8 +36,8 @@
     "accent": "#a48cf2",
     "accent_foreground": "#1e1d2d",
     "working": "#89b4fa",
-    "blocked": "#ff4fd8",
-    "done": "#a6e3a1",
+    "blocked": "#f18b71",
+    "done": "#7fd9b8",
     "idle": "#6c7086"
   }
 }
