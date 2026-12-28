@@ -14,6 +14,18 @@ Slack pour traiter tes messages sans ouvrir Slack.
 | `mods/slack-inbox` | Onglet « Slack » à droite : DM et canaux privés qui attendent ta réponse, résumé des canaux publics (tech, dev, ou toi), réponses proposées par Claude et relues avant envoi |
 | `mods/onglets` | La barre d'onglets Pipelines / Slack au-dessus de la colonne de droite |
 | `mods/depot` | Palette « Donner un fichier à Claude » |
+| `mods/barre-onglets` | La barre d'onglets du haut : un voyant d'état par onglet, son numéro ⌘1…9 dessous, un filet d'accent jusqu'à Files / Changes |
+| `mods/entete-pane` | L'en-tête de chaque pane : le programme dans une étiquette, pleine quand le pane a le focus, le nom du pane à côté |
+
+Le style s'inspire du layout [HR-808](https://github.com/evanhickman/herdr-layouts/tree/main/hr808)
+en gardant nos couleurs : l'état d'un agent se lit à la **forme** de son voyant
+(point plein : il travaille ; carré : il t'attend ; anneau : il a fini ; point
+éteint : inactif), les titres de section sont encadrés et suivis d'un filet, la
+sélection est un contour plutôt qu'un aplat. Dans l'arbre, un agent dont la
+branche a une MR ouverte porte une étiquette avec le voyant de sa CI et sa
+marque de revue (✓ approuvée, ✗ changements demandés, ○ revue attendue) ; un
+clic ouvre la MR. Le thème `herdr-sesh` met « t'attend » en corail et « fini »
+en menthe, à la même clarté que le violet d'accent.
 
 Rien de personnel n'est écrit dans ce dépôt : tes projets, ton jeton Slack et
 ton compte GitLab restent sur ta machine.
@@ -46,6 +58,8 @@ ton compte GitLab restent sur ta machine.
    ln -sfn "$PWD/mods/depot"        $M/depot
    ln -sfn "$PWD/mods/slack-inbox"  $M/slack-inbox
    ln -sfn "$PWD/mods/onglets"      $M/onglets
+   ln -sfn "$PWD/mods/barre-onglets" $M/barre-onglets
+   ln -sfn "$PWD/mods/entete-pane"  $M/entete-pane
    ```
 
 3. **Installer la mise en page et le thème.** Les mises en page livrées
@@ -60,7 +74,7 @@ ton compte GitLab restent sur ta machine.
 
    Pour repartir du `main` du jour plutôt que de la copie, clone-le et lance
    les scripts de `layout/` dans l'ordre : `ancrer-pipelines.py`,
-   `ancrer-usage.py`, `ancrer-slack.py`, `ancrer-onglets.py`.
+   `ancrer-usage.py`, `ancrer-slack.py`, `ancrer-onglets.py`, `ancrer-styles.py`.
 
 4. **Brancher Claude Code** (état des agents et relevé d'usage).
 
@@ -168,17 +182,19 @@ redémarrage de Herdr charge le nouveau code d'un mod.
   recopiés ici.
 - **L'onglet Slack et Claude** : le résumé des canaux publics (au plus une fois
   par demi-heure, et seulement s'il y a du nouveau) et chaque « Proposer une
-  réponse » lancent `claude -p` avec Haiku, sans outils ni MCP : cela compte
+  réponse » lancent `claude -p` avec Sonnet, sans outils ni MCP : cela compte
   dans ton quota Claude. Lister ce qui attend ta réponse ne coûte rien. Rien ne
   part sur Slack sans que tu cliques Envoyer. « Traité » masque une
   conversation jusqu'au message suivant, sans rien changer dans Slack ; l'état
   vit dans `~/.config/herdr-app/data/slack-inbox/`.
 - **Des brouillons qui te ressemblent** : au premier « Proposer une réponse »
-  (ou au clic sur **Aa**), Claude lit tes messages récents et écrit ta fiche
-  de style dans `~/.config/herdr-app/slack-inbox-style.md`. Relis-la, retouche-la :
-  chaque brouillon la suit. Quand tu modifies un brouillon avant de l'envoyer,
-  la retouche est retenue et sert d'exemple aux suivants. Supprime la fiche
-  pour qu'elle soit réécrite.
+  (ou au clic sur **Aa**), Claude lit jusqu'à 5000 de tes messages de l'année
+  et écrit ta fiche de style dans `~/.config/herdr-app/slack-inbox-style.md`.
+  Relis-la, retouche-la : chaque brouillon la suit. Quand tu modifies un
+  brouillon avant de l'envoyer, la retouche est retenue et sert d'exemple aux
+  suivants. Supprime la fiche pour qu'elle soit réécrite, ou lance
+  `node mods/slack-inbox/boite.mjs style refaire` (l'ancienne est gardée en
+  `.bak`).
 - **Pas de logs ni d'alertes** : les canaux dont le nom contient le mot `log`,
   `logs`, `alert`, `alerts`, `alerting`, `error`, `errors` ou `monitoring` sont
   ignorés, comme les messages de bots dans les canaux et groupes (un bot qui
