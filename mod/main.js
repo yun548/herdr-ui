@@ -27,7 +27,7 @@ import {
 
 import { selectVisible } from "./src/select.js";
 import { needsJobs, buildRow } from "./src/rows.js";
-import { fetchPipelines, fetchJobs, retryJob, fetchTrace, fetchUsername } from "./src/gitlab.js";
+import { fetchPipelines, fetchJobs, fetchStages, retryJob, fetchTrace, fetchUsername } from "./src/gitlab.js";
 import { etatLed, pireEtat } from "./src/etat.js";
 import { grouperParEtat, compterParEtat } from "./src/groupes.js";
 import { ageLabel, luIlYA } from "./src/age.js";
@@ -42,6 +42,13 @@ import {
   worktreeAddArgs,
   peutCorriger,
 } from "./src/fix.js";
+
+/**
+ * Le rouge des échecs (cases et job fautif). Le `blocked` du thème est un
+ * corail qui se confond avec l'orange des avertissements de GitLab, et son
+ * `ansi1` tire vers le rose : un rouge franc, aussi clair que la palette.
+ */
+const ROUGE_ECHEC = "#f2655f";
 
 /*
  * Rien de personnel ici : les projets suivis et le dossier des clones viennent
@@ -138,8 +145,12 @@ export default class Pipelines extends View {
         for (const p of visibles) {
           // Un pipeline passé n'a ni job fautif ni avancement à montrer :
           // on s'épargne une requête par ligne.
-          const jobs = needsJobs(p) ? await fetchJobs(p.project, p.id, glab) : null;
-          rows.push(buildRow(p, jobs));
+          // Les jobs donnent le fautif et l'avancement ; les stages, les cases
+          // telles que GitLab les dessine.
+          const [jobs, stages] = needsJobs(p)
+            ? await Promise.all([fetchJobs(p.project, p.id, glab), fetchStages(p.project, p.id, glab)])
+            : [null, null];
+          rows.push(buildRow(p, jobs, stages));
         }
 
         this.rows = rows;
@@ -383,7 +394,7 @@ export default class Pipelines extends View {
           .min_w_0()
           .truncate()
           .text_size(12)
-          .text_color(echoue ? t.blocked : t.dim)
+          .text_color(echoue ? ROUGE_ECHEC : t.dim)
           .child(this.detail(row)),
       );
 
@@ -449,9 +460,16 @@ export default class Pipelines extends View {
       .child(div().truncate().text_size(12).text_color(t.muted).child(a.tab_name || a.title));
   }
 
-  /** Un job, une cellule : fini, en cours, en échec, ou pas encore. */
+  /** Un stage, une case, comme le graphe de GitLab : passé, avec avertissements, en cours, en échec, à venir, sauté. */
   cellules(cells, t) {
-    const fond = { done: t.done, running: t.working, failed: t.blocked, pending: t.raised };
+    const fond = {
+      done: t.done,
+      warning: t.ansi3 ?? t.working,
+      running: t.working,
+      failed: ROUGE_ECHEC,
+      pending: t.raised,
+      skipped: t.raised + "80",
+    };
     return h_flex()
       .gap(2)
       .children(cells.map((c) => div().flex_1().h(6).rounded(1).bg(fond[c])));

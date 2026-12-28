@@ -31,6 +31,7 @@
  * @property {string} name
  * @property {string} status
  * @property {string} stage
+ * @property {boolean} [allowFailure] Son échec n'échoue pas le pipeline.
  */
 
 /**
@@ -95,12 +96,16 @@ export function selectVisible(pipelines, now) {
 }
 
 /**
- * Le premier job en échec d'un pipeline, ou `null` s'il n'y en a pas.
+ * Le premier job en échec d'un pipeline, ou `null` s'il n'y en a pas. Un job
+ * autorisé à échouer (`allow_failure`) n'est retenu qu'à défaut d'un autre :
+ * ce n'est pas lui qui a fait échouer le pipeline, ni lui qu'il faut relancer.
+ *
  * @param {readonly Job[]} jobs
  * @returns {Job | null}
  */
 export function failedJob(jobs) {
-  return jobs.find((j) => j.status === 'failed') ?? null;
+  const echoues = jobs.filter((j) => j.status === 'failed');
+  return echoues.find((j) => !j.allowFailure) ?? echoues[0] ?? null;
 }
 
 const REF_MR = /^refs\/merge-requests\/(\d+)\/head$/;

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fetchPipelines, fetchJobs, retryJob, fetchTrace, fetchUsername, projectPath } from '../src/gitlab.js';
+import { fetchPipelines, fetchJobs, fetchStages, retryJob, fetchTrace, fetchUsername, projectPath } from '../src/gitlab.js';
 
 /** Faux lanceur : répond selon le chemin d'API demandé. */
 function runner(reponses, vu = []) {
@@ -126,7 +126,7 @@ test('fetchPipelines filtre sur le declencheur demande', async () => {
 test('fetchJobs transpose les champs et garde l ordre de GitLab', async () => {
   const run = runner({
     jobs: [
-      { id: 1, name: 'lint', status: 'success', stage: 'test' },
+      { id: 1, name: 'lint', status: 'success', stage: 'test', allow_failure: true },
       { id: 2, name: 'test:unit', status: 'failed', stage: 'test' },
     ],
   });
@@ -134,6 +134,8 @@ test('fetchJobs transpose les champs et garde l ordre de GitLab', async () => {
   const jobs = await fetchJobs('mon-groupe/mon-app', 42, run);
   assert.deepEqual(jobs.map((j) => j.name), ['lint', 'test:unit']);
   assert.equal(jobs[1].id, 2);
+  assert.equal(jobs[0].allowFailure, true);
+  assert.equal(jobs[1].allowFailure, false);
 });
 
 test('fetchPipelines remonte l erreur de glab sans la masquer', async () => {
@@ -213,4 +215,48 @@ test('fetchUsername lit le compte connecté à glab', async () => {
 test('fetchUsername échoue clairement si GitLab ne rend pas de compte', async () => {
   const run = runner({ user: {} });
   await assert.rejects(fetchUsername(run), /glab auth login/);
+});
+
+test('fetchStages lit les stages GitLab dans l ordre, avec leur etat calcule par GitLab', async () => {
+  /** @type {string[][]} */
+  const appels = [];
+  const run = async (args) => {
+    appels.push(args);
+    return JSON.stringify({
+      data: {
+        project: {
+          pipeline: {
+            stages: {
+              nodes: [
+                { name: '.pre', detailedStatus: { group: 'success' } },
+                { name: 'prepare', detailedStatus: { group: 'success-with-warnings' } },
+                { name: 'test-e2e', detailedStatus: { group: 'failed' } },
+              ],
+            },
+          },
+        },
+      },
+    });
+  };
+
+  const stages = await fetchStages('mon-groupe/mon-app', 42, run);
+  assert.deepEqual(stages, [
+    { name: '.pre', status: 'success' },
+    { name: 'prepare', status: 'success-with-warnings' },
+    { name: 'test-e2e', status: 'failed' },
+  ]);
+  const args = appels[0];
+  assert.equal(args[args.length - 1], 'graphql');
+  assert.ok(args.includes('p=mon-groupe/mon-app'));
+  assert.ok(args.includes('id=gid://gitlab/Ci::Pipeline/42'));
+});
+
+test('fetchStages rend une liste vide quand GitLab ne connait pas le pipeline', async () => {
+  const run = async () => JSON.stringify({ data: { project: { pipeline: null } } });
+  assert.deepEqual(await fetchStages('mon-groupe/mon-app', 42, run), []);
+});
+
+test('fetchStages remonte une erreur GraphQL', async () => {
+  const run = async () => JSON.stringify({ errors: [{ message: 'champ inconnu' }] });
+  await assert.rejects(() => fetchStages('mon-groupe/mon-app', 42, run), /champ inconnu/);
 });

@@ -75,6 +75,22 @@ test('failedJob renvoie le premier job en echec', () => {
   assert.equal(failedJob(jobs)?.name, 'test:unit');
 });
 
+test('failedJob ecarte les jobs autorises a echouer', () => {
+  // Vu sur stock tournant 5 : ↻ relançait app-view:webkit (allow_failure),
+  // pas le test e2e qui faisait vraiment échouer le pipeline.
+  const jobs = [
+    { id: 3, name: 'app-view:webkit', status: 'failed', stage: 'e2e', allowFailure: true },
+    { id: 2, name: 'e2e:frontend 2/4', status: 'failed', stage: 'e2e', allowFailure: false },
+    { id: 1, name: 'lint', status: 'failed', stage: 'prepare', allowFailure: true },
+  ];
+  assert.equal(failedJob(jobs)?.name, 'e2e:frontend 2/4');
+});
+
+test('failedJob se rabat sur un job autorise a echouer s il n y a que lui', () => {
+  const jobs = [{ id: 1, name: 'lint', status: 'failed', stage: 'prepare', allowFailure: true }];
+  assert.equal(failedJob(jobs)?.name, 'lint');
+});
+
 test('branchFromRef resout un ref de merge request via la table des MR', () => {
   const mrs = new Map([[10062, 'feat/redesign-demandes']]);
   assert.equal(branchFromRef('refs/merge-requests/10062/head', mrs), 'feat/redesign-demandes');

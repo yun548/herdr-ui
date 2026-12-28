@@ -153,7 +153,49 @@ export async function fetchJobs(project, pipelineId, run) {
     run,
     `projects/${projectPath(project)}/pipelines/${pipelineId}/jobs?per_page=100`,
   );
-  return bruts.map((j) => ({ id: j.id, name: j.name, status: j.status, stage: j.stage }));
+  return bruts.map((j) => ({
+    id: j.id,
+    name: j.name,
+    status: j.status,
+    stage: j.stage,
+    allowFailure: j.allow_failure === true,
+  }));
+}
+
+/**
+ * @typedef {object} Stage
+ * @property {string} name
+ * @property {string} status Le `detailedStatus.group` de GitLab : `success`,
+ *   `success-with-warnings`, `failed`, `running`, `pending`, `manual`,
+ *   `skipped`, `canceled`…
+ */
+
+/** Les stages d'un pipeline, dans l'ordre et avec l'état que GitLab dessine. */
+const STAGES_QUERY =
+  'query($p: ID!, $id: CiPipelineID!) { project(fullPath: $p) { pipeline(id: $id) ' +
+  '{ stages { nodes { name detailedStatus { group } } } } } }';
+
+/**
+ * Les stages d'un pipeline, tels que GitLab les affiche dans son graphe : une
+ * case par stage, dans l'ordre du `.gitlab-ci.yml`, avec l'état composé par
+ * GitLab (jobs relancés écartés, `allow_failure` rendu en « passé avec
+ * avertissements »). L'API REST ne donne ni l'ordre des stages ni cet état :
+ * d'où GraphQL. Les champs autres que `query` sont les variables GraphQL.
+ *
+ * @param {string} project
+ * @param {number} pipelineId
+ * @param {Runner} run
+ * @returns {Promise<Stage[]>}
+ */
+export async function fetchStages(project, pipelineId, run) {
+  const res = await apiJson(run, 'graphql', [
+    '-f', `query=${STAGES_QUERY}`,
+    '-f', `p=${project}`,
+    '-f', `id=gid://gitlab/Ci::Pipeline/${pipelineId}`,
+  ]);
+  if (res?.errors?.length) throw new Error(`GitLab GraphQL : ${res.errors[0].message}`);
+  const nodes = res?.data?.project?.pipeline?.stages?.nodes ?? [];
+  return nodes.map((n) => ({ name: n.name, status: n.detailedStatus?.group ?? 'created' }));
 }
 
 /**
