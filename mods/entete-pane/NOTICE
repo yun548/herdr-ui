@@ -1,0 +1,4 @@
+entete-pane est dérivé du mod sheet-pane livré avec Herdr (https://herdr.dev),
+distribué sous licence Apache 2.0. Modifications : le nom du programme devient
+une étiquette avec une LED de statut ; inspiré du layout HR-808
+(evanhickman/herdr-layouts).

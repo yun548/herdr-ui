@@ -1,0 +1,4 @@
+barre-onglets est dérivé du mod sheet-tabs livré avec Herdr (https://herdr.dev),
+distribué sous licence Apache 2.0. Modifications : onglets en pastilles avec une
+LED de statut, numéro de raccourci (cmd-1…9) sous chaque onglet, filet sur le
+reste de la ligne ; inspiré du layout HR-808 (evanhickman/herdr-layouts).

@@ -216,7 +216,7 @@
           "id": "sidebar-top",
           "type": "block",
           "content": {
-            "mod": "sheet-side",
+            "mod": "sheet-tree",
             "props": {
               "part": "top"
             }
@@ -275,7 +275,7 @@
           "id": "sidebar-footer",
           "type": "block",
           "content": {
-            "mod": "sheet-side",
+            "mod": "sheet-tree",
             "props": {
               "part": "foot"
             }
@@ -301,7 +301,7 @@
           "id": "tabs",
           "type": "block",
           "content": {
-            "mod": "sheet-tabs"
+            "mod": "barre-onglets"
           },
           "size": {
             "px": 46
@@ -333,7 +333,7 @@
                     "pane": {
                       "header": {
                         "content": {
-                          "mod": "sheet-pane"
+                          "mod": "entete-pane"
                         },
                         "height": 32,
                         "program_background": true
@@ -426,7 +426,8 @@
                             {
                               "id": "pipelines-body",
                               "titre": "Pipelines",
-                              "compte": "pipelines.compte"
+                              "compte": "pipelines.compte",
+                              "etat": "pipelines.etat"
                             },
                             {
                               "id": "slack-body",
