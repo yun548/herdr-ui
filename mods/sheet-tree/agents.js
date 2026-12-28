@@ -1,11 +1,9 @@
 import { div, image, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { agents, terminals, panes, focused, spaces, hc, run, shared, setAgentOrder, window, layoutOptions } from "herdr";
-import { led } from "./led.js";
+import { caseMarque, etatsAffiches, marque, urgence as urgency } from "./led.js";
 
-const rank = { blocked: 4, done: 3, working: 2, idle: 1 };
-const urgency = status => rank[status] ?? 0;
-const sections = { blocked: "Needs you", done: "Done", working: "Working", idle: "Idle" };
+const sections = { blocked: "Needs you", done: "Done", working: "Working", fond: "Background", idle: "Idle" };
 export const groupedBySpace = () => shared("agents.sort") === "grouped";
 
 // Keep the same title rules as the shipped Agents list.
@@ -58,8 +56,10 @@ function appIcon(program, size, t) {
     : image(program.icon).size(size).flex_none();
 }
 
-// L'état se lit à la forme du voyant (led.js) ; plus de pastille « Needs you » ni de spinner.
-const mark = (t, status) => led(t, status);
+// L'état (led.js) : à gauche du nom, un spinner quand il travaille, une horloge
+// quand il attend une tâche de fond ; au bout de la ligne, l'étiquette « Needs you »
+// ou « Done ». Un agent inactif n'a pas de marque.
+const parle = status => status === "blocked" || status === "done";
 
 // Un agent inactif s'efface : son nom passe à 55 % du texte, pour que ceux qui
 // travaillent ou t'attendent ressortent sans autre signe.
@@ -218,7 +218,7 @@ export class AgentList {
       })
       .on_click(() => run("pane.focus", { pane: a.pane }))
       .when(tree, el => el.child(treeLine(t, branch)))
-      .child(div().id(`agent-led-${a.address}`).flex_none().child(mark(t, a.status))
+      .child(div().id(`agent-led-${a.address}`).flex_none().child(caseMarque(t, parle(a.status) ? null : a.status))
         .when(members.length > 0 && !forced, icon => icon.on_click(toggle)))
       .child(h_flex().flex_1().min_w(0).items_center().gap(5)
         .child(div().min_w(0).max_w(full && detail ? 112 : 200).truncate().when(tree, el => el.text_size(15.5)).text_color(a.status === "idle" && !a.focused ? idleInk(t) : t.foreground).child(title))
@@ -240,7 +240,8 @@ export class AgentList {
             this.togglePin(a, cx);
           })
           .child(svg(`mods/workspace-chrome/${a.pinned ? "pin-off" : "pin"}.svg`).size(13))))
-      .when(this.hovered !== a.address, el => el.child(div().flex_none().text_size(11.5).text_color(t.dim).child(duration)));
+      .when(this.hovered !== a.address, el => el.child(div().flex_none().text_size(11.5).text_color(t.dim).child(duration)))
+      .when(parle(a.status), el => el.child(marque(t, a.status)));
   }
 
   subRow(t, parent, { terminal: k, status, lines }, shown, listed, byPriority, indent = 0) {
@@ -253,20 +254,25 @@ export class AgentList {
         .when(line === "└" || line === "├", el => el.border_b(1.5).rounded_bl(6))))
       .when(Boolean(pic), el => el.child(div().mr(8).child(pic)))
       .child(div().flex_1().min_w(0).truncate().text_color(k.address === shown ? t.foreground : t.muted).child(k.name || k.template || k.program?.name || k.address))
-      .child(mark(t, status));
+      .child(parle(status) ? marque(t, status) : caseMarque(t, status));
   }
 
   prepare(rail = false) {
     const all = terminals();
     if (this.persist) this.restorePins(all);
-    const list = agents().map(agent => {
+    const live = agents();
+    // « fond » n'est pas un état de herdr : il se lit dans le rapport de l'agent (etat.js).
+    const etats = etatsAffiches(live, all);
+    const list = live.map(agent => {
+      const status = etats.get(agent.address);
+      const shown = status === agent.status ? agent : { ...agent, status };
       const request = this.pendingPins.get(agent.address);
-      if (!request?.visible) return agent;
+      if (!request?.visible) return shown;
       if (request.accepted && agent.pinned === request.pinned) {
         this.pendingPins.delete(agent.address);
-        return agent;
+        return shown;
       }
-      return { ...agent, pinned: request.pinned };
+      return { ...shown, pinned: request.pinned };
     });
     const listed = new Map(list.map(a => [a.address, a.status]));
     const families = new Map();
@@ -334,7 +340,7 @@ export class AgentList {
       .rounded(6).flex_none().items_center().when(a.focused, el => el.bg(t.selected)).hover(s => s.bg(t.hover))
       .tooltip(`${a.space_name} · ${a.tab_name}`).on_click(() => run("pane.focus", { pane: a.pane }))
       .child(h_flex().flex_1().min_w(0).justify_end().child(appIcon(a.program, 15, t) ?? div().text_color(a.focused ? t.foreground : t.muted).child(String(i + 1))))
-      .child(mark(t, a.status))));
+      .child(caseMarque(t, a.status, { compact: true }))));
 
     const groups = pinned.length ? [{ id: "pinned", label: "Pinned", members: pinned }] : [];
     for (const item of rest) {
@@ -347,7 +353,6 @@ export class AgentList {
     return groups.flatMap(({ id, label, members, state }) => {
       const idle = state === "idle";
       const open = idle ? this.idleOpen : !this.folded.has(id);
-      const top = members.reduce((top, { agent }) => urgency(agent.status) > urgency(top) ? agent.status : top, null);
       const header = h_flex().id(`agent-section-${id}`).mt(4).h(26).px(8).gap(7).flex_none().items_center().text_size(11.5)
         .text_color(idle ? t.muted : t[state] ?? t.dim).child(div().font_medium().truncate().child(label))
         .when(byPriority || !open, el => el.child(div().text_color(t.dim).child(String(members.length))))
@@ -361,7 +366,6 @@ export class AgentList {
           cx.notify();
         })
         .child(div().flex_1())
-        .when(!open && !byPriority && top && top !== "idle", el => el.child(mark(t, top)))
         .when(!open || idle, el => el.child(svg(`mods/workspace-chrome/chevron-${open ? "down" : "right"}.svg`).size(13).text_color(t.dim)));
       const choices = helperChoices();
       return [header, ...(open ? members.flatMap(({ agent: a }) => {

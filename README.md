@@ -18,10 +18,12 @@ Slack pour traiter tes messages sans ouvrir Slack.
 | `mods/entete-pane` | L'en-tête de chaque pane : le programme dans une étiquette, pleine quand le pane a le focus, le nom du pane à côté |
 
 Le style s'inspire du layout [HR-808](https://github.com/evanhickman/herdr-layouts/tree/main/hr808)
-en gardant nos couleurs : l'état d'un agent se lit à la **forme** de son voyant
-(point plein : il travaille ; carré : il t'attend ; anneau : il a fini ; point
-éteint : inactif), les titres de section sont encadrés et suivis d'un filet, la
-sélection est un contour plutôt qu'un aplat. Le thème `herdr-sesh` met « t'attend » en corail et « fini »
+en gardant nos couleurs : dans la colonne, seuls les agents portent un état,
+jamais les spaces — une étiquette « Needs you » (il attend ta réponse) ou « Done »
+(il a fini, à fermer), un spinner quand il travaille, une horloge quand son tour
+est fini mais qu'il attend une tâche de fond (Claude Code le signale par « 1 shell
+still running »), rien quand il est inactif. Les titres de section sont encadrés
+et suivis d'un filet, la sélection est un contour plutôt qu'un aplat. Le thème `herdr-sesh` met « t'attend » en corail et « fini »
 en menthe, à la même clarté que le violet d'accent.
 
 Rien de personnel n'est écrit dans ce dépôt : tes projets, ton jeton Slack et

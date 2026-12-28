@@ -1,6 +1,8 @@
 #!/bin/sh
 # Signale l'etat de cette session Claude Code a Herdr (herdr-core) via OSC 7501.
-# Claude Code n'emet pas la sequence lui-meme : ce sont les crochets qui la posent.
+# Claude Code envoie aussi son propre rapport (app=claude-code, et un message
+# « N shell(s) still running » quand un tour finit avec un shell de fond) ;
+# herdr fusionne les deux. Les crochets restent la source sûre de l'état.
 # Usage : herdr-status.sh working | done | notify   (notify lit le JSON du crochet sur stdin)
 
 # Hors d'un terminal herdr-core, il n'y a rien a signaler.
@@ -8,7 +10,23 @@
 
 case "$1" in
   working) payload="state=working" ;;
-  done)    payload="state=done" ;;
+  done)
+    # Un shell encore en arrière-plan (surveillance de pipeline, tests…) : le tour
+    # est fini mais pas le travail. Claude Code le rapporte lui-même à herdr
+    # (state=working, « 1 shell still running ») ; ne pas l'écraser par done.
+    # Ses shells sont des enfants du process claude lancés via shell-snapshots.
+    p=$PPID
+    i=0
+    while [ "$i" -lt 4 ] && [ -n "$p" ] && [ "$p" != 1 ]; do
+      comm=$(ps -o comm= -p "$p" 2>/dev/null)
+      case "${comm##*/}" in
+        claude) pgrep -P "$p" -f 'shell-snapshots/snapshot-' >/dev/null 2>&1 && exit 0; break ;;
+      esac
+      p=$(ps -o ppid= -p "$p" 2>/dev/null | tr -d ' ')
+      i=$((i + 1))
+    done
+    payload="state=done"
+    ;;
   notify)
     # Le crochet Notification recoit son JSON sur stdin. Une demande de
     # permission et une question en attente ne se vivent pas pareil.

@@ -1,10 +1,10 @@
 import { View, div, image } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
-import { agents, checking, keys, layout, openOverlay, props, run, spaces, theme, updates, window } from "herdr";
+import { agents, checking, terminals, keys, layout, openOverlay, props, run, spaces, theme, updates, window } from "herdr";
 import { AgentList, groupedBySpace } from "./agents.js";
 import { SidebarMenu, formatShortcut, icon } from "./menus.js";
 import { SpaceList } from "./spaces.js";
-import { boxedHeading, compteParEtat, led, tickRule } from "./led.js";
+import { boxedHeading, compteParEtat, etatsAffiches, marque, tickRule } from "./led.js";
 import { SIDEBAR, DEFAULT_SIDEBAR_WIDTH, expanded, findNode, sidebarMode, rememberWidth, toggleSidebar } from "./sidebar.js";
 
 export default class SheetSide extends View {
@@ -94,14 +94,14 @@ export default class SheetSide extends View {
       .child(settings);
   }
 
-  /** Les compteurs du pied : un voyant et un nombre par état, les états vides omis. */
+  /** Les compteurs du pied : une marque et un nombre par état, les états vides et les inactifs omis. */
   compteurs(t) {
-    const n = compteParEtat(agents());
-    const noms = { working: "travaillent", blocked: "t'attendent", done: "ont fini", idle: "inactifs" };
+    const n = compteParEtat(etatsAffiches(agents(), terminals()).values());
+    const noms = { blocked: "t'attendent", done: "ont fini", working: "travaillent", fond: "attendent une tâche de fond", idle: "inactifs" };
     return h_flex().id("sheet-compteurs").flex_none().gap(7).mr(4).items_center().text_size(11.5).text_color(t.muted)
       .tooltip(Object.keys(noms).map(k => `${n[k]} ${noms[k]}`).join(" · "))
-      .children(Object.keys(noms).filter(k => n[k] > 0)
-        .map(k => h_flex().gap(4).items_center().child(led(t, k)).child(String(n[k]))));
+      .children(Object.keys(noms).filter(k => k !== "idle" && n[k] > 0)
+        .map(k => h_flex().gap(4).items_center().child(marque(t, k, { compact: true, still: true })).child(String(n[k]))));
   }
 
   revealSpace() {

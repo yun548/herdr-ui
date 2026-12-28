@@ -1,20 +1,38 @@
-import { div } from "gpui-kit";
+import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 
+export { compteParEtat, etatAffiche, etatsAffiches, plusUrgent, urgence } from "./etat.js";
+
 /**
- * Le voyant d'état, inspiré des LED de la TR-808 (layout HR-808) : une
- * alvéole sombre de 12 px, et dedans une marque dont la FORME dit l'état —
- * point plein (travaille), carré (t'attend), anneau (fini), point éteint
- * (inactif). Lisible sans compter sur la couleur, et rien ne clignote : un
- * agent peut travailler ou attendre des heures.
+ * La marque d'état d'un agent (voir etat.js pour les états) :
+ * - blocked : étiquette « Needs you » — il attend ta réponse ;
+ * - done : étiquette « Done » — il a fini, il attend d'être fermé ;
+ * - working : un spinner — il travaille ;
+ * - fond : une horloge — son tour est fini, il attend une tâche de fond ;
+ * - idle : rien, son nom s'efface déjà.
+ * `compact` réduit les étiquettes à « ! » et « ✓ » (rail, space, en-tête plié) ;
+ * `still` fige le spinner (compteurs du pied). Renvoie null quand il n'y a rien à montrer.
  */
-export function led(t, status, size = 12) {
-  const socket = h_flex().size(size).flex_none().rounded_full().bg("#0000004d").items_center().justify_center();
-  const k = size / 12;
-  if (status === "working") return socket.child(div().size(8 * k).rounded_full().bg(t.working));
-  if (status === "blocked") return socket.child(div().size(7 * k).rounded(1).bg(t.blocked));
-  if (status === "done") return socket.child(div().size(8 * k).rounded_full().border(1.5).border_color(t.done));
-  return socket.child(div().size(5 * k).rounded_full().bg((t.idle ?? t.dim) + "80"));
+export function marque(t, status, { compact = false, still = false } = {}) {
+  if (status === "blocked" || status === "done") {
+    const c = t[status];
+    return h_flex().h(compact ? 14 : 16).px(compact ? 0 : 5).when(compact, el => el.w(14)).flex_none()
+      .items_center().justify_center().rounded(4).bg(c + "26").text_color(c)
+      .text_size(compact ? 10 : 10.5).font_semibold()
+      .child(compact ? (status === "blocked" ? "!" : "✓") : (status === "blocked" ? "Needs you" : "Done"));
+  }
+  if (status === "working") {
+    const spinner = svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working);
+    return still ? spinner : spinner.spin(900);
+  }
+  if (status === "fond") return svg("mods/workspace-chrome/clock.svg").size(12).flex_none().text_color(t.working + "a6");
+  return null;
+}
+
+/** La marque dans une case de largeur fixe, pour garder les noms alignés. */
+export function caseMarque(t, status, opts) {
+  const m = marque(t, status, opts);
+  return h_flex().w(14).flex_none().items_center().justify_center().when(Boolean(m), el => el.child(m));
 }
 
 /** Titre de section façon sérigraphie : libellé encadré, puis un filet jusqu'au bout. */
@@ -30,14 +48,3 @@ export function tickRule(t) {
   return h_flex().flex_none().h(6).mx(16).border_t(1).border_color(t.border).justify_between()
     .children(Array.from({ length: 17 }, () => div().w(1).h(4).bg(t.border)));
 }
-
-const ordre = { blocked: 4, done: 3, working: 2, idle: 1 };
-
-/** Combien d'agents dans chaque état, pour les compteurs du pied de colonne. */
-export function compteParEtat(list) {
-  const n = { working: 0, blocked: 0, done: 0, idle: 0 };
-  for (const a of list) if (a.status in n) n[a.status] += 1;
-  return n;
-}
-
-export const plusUrgent = statuses => statuses.reduce((top, s) => (ordre[s] ?? 0) > (ordre[top] ?? 0) ? s : top, null);
