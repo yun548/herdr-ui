@@ -187,19 +187,3 @@ export async function retryJob(project, jobId, run) {
 export async function fetchTrace(project, jobId, run) {
   return run(['api', `projects/${projectPath(project)}/jobs/${jobId}/trace`]);
 }
-
-/**
- * Les MR ouvertes de `username` sur `project` : un seul appel de liste.
- *
- * @param {string} project
- * @param {string} username
- * @param {Runner} run
- * @returns {Promise<any[]>}
- */
-export async function fetchOpenMrs(project, username, run) {
-  return apiJson(
-    run,
-    `projects/${projectPath(project)}/merge_requests` +
-      `?state=opened&author_username=${encodeURIComponent(username)}&per_page=50`,
-  );
-}

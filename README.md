@@ -21,10 +21,7 @@ Le style s'inspire du layout [HR-808](https://github.com/evanhickman/herdr-layou
 en gardant nos couleurs : l'état d'un agent se lit à la **forme** de son voyant
 (point plein : il travaille ; carré : il t'attend ; anneau : il a fini ; point
 éteint : inactif), les titres de section sont encadrés et suivis d'un filet, la
-sélection est un contour plutôt qu'un aplat. Dans l'arbre, un agent dont la
-branche a une MR ouverte porte une étiquette avec le voyant de sa CI et sa
-marque de revue (✓ approuvée, ✗ changements demandés, ○ revue attendue) ; un
-clic ouvre la MR. Le thème `herdr-sesh` met « t'attend » en corail et « fini »
+sélection est un contour plutôt qu'un aplat. Le thème `herdr-sesh` met « t'attend » en corail et « fini »
 en menthe, à la même clarté que le violet d'accent.
 
 Rien de personnel n'est écrit dans ce dépôt : tes projets, ton jeton Slack et

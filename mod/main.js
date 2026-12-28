@@ -24,9 +24,8 @@ import {
 
 import { selectVisible } from "./src/select.js";
 import { needsJobs, buildRow, markOf } from "./src/rows.js";
-import { fetchPipelines, fetchJobs, retryJob, fetchTrace, fetchUsername, fetchOpenMrs } from "./src/gitlab.js";
+import { fetchPipelines, fetchJobs, retryJob, fetchTrace, fetchUsername } from "./src/gitlab.js";
 import { etatLed, pireEtat } from "./src/etat.js";
-import { construireMrs } from "./src/mrs.js";
 import { lireConfig, CONFIG_FICHIER } from "./src/config.js";
 import {
   buildFixPrompt,
@@ -54,7 +53,6 @@ const COMPTE_PARTAGE = "pipelines.compte";
 const ETAT_PARTAGE = "pipelines.etat";
 
 /** { [branche source]: { iid, url, ci, review, draft } } : les MR ouvertes, pour les pastilles de la barre latérale. */
-const MRS_PARTAGE = "pipelines.mrs";
 
 /**
  * Lanceur réel : `glab api …`, stdout rendu tel quel.
@@ -119,21 +117,6 @@ export default class Pipelines extends View {
         const bruts = [];
         for (const projet of config.projets) {
           bruts.push(...(await fetchPipelines(projet, this.utilisateur, glab, this.mrConnues)));
-        }
-
-        // Les MR ouvertes : un appel de liste par projet. Un échec garde la
-        // dernière carte connue et ne bloque pas les pipelines.
-        try {
-          const mrs = [];
-          for (const projet of config.projets) {
-            mrs.push(...(await fetchOpenMrs(projet, this.utilisateur, glab)));
-          }
-          // Les pipelines déjà lus (triés du plus récent au plus ancien) servent de repli pour le CI.
-          const statuts = new Map();
-          for (const p of bruts) if (!statuts.has(p.branch)) statuts.set(p.branch, p.status);
-          setShared(MRS_PARTAGE, construireMrs(mrs, statuts));
-        } catch {
-          /* dernière carte conservée */
         }
 
         const visibles = selectVisible(bruts, new Date());

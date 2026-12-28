@@ -74,24 +74,6 @@ function treeLine(t, branch, h = 32) {
     .child(div().w(8).h(1).bg(t.input));
 }
 
-const CI = { success: "done", running: "working", failed: "blocked" };
-const REVUE = { approved: "✓", changes: "✗", required: "○" };
-
-// L'étiquette de MR d'un agent (layout HR-808) : voyant de CI et marque de
-// revue, sans le numéro (gardé pour l'infobulle). Les données viennent du mod
-// Pipelines (`pipelines.mrs`, par branche).
-function mrPill(t, address, mr) {
-  const ci = CI[mr.ci];
-  return h_flex().id(`agent-mr-${address}`).h(16).px(3).gap(3).flex_none().items_center().rounded(3)
-    .bg(mr.draft ? t.muted : t.foreground).text_color(t.accent_foreground).text_size(10.5).font_semibold()
-    .cursor_pointer().tooltip(`${mr.draft ? "Brouillon " : ""}!${mr.iid} · ouvrir la MR`)
-    .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-    .on_click((_e, cx) => { cx.stop_propagation(); if (mr.url) cx.open_url(mr.url); })
-    .child(h_flex().size(10).rounded_full().bg("#000000b3").items_center().justify_center()
-      .when(Boolean(ci), el => el.child(div().size(6).rounded_full().bg(t[ci]))))
-    .when(Boolean(REVUE[mr.review]), el => el.child(div().text_size(10).child(REVUE[mr.review])));
-}
-
 // Agent address -> helpers folded (true) or shown (false), as the person last chose. Read fresh
 // each time: several copies of this mod share the store, and none may write over another's click.
 function helperChoices() {
@@ -184,14 +166,6 @@ export class AgentList {
     });
   }
 
-  /** La MR ouverte de la branche où tourne l'agent, si le mod Pipelines la connaît. */
-  mrOf(a) {
-    const branch = this.branches?.get(a.pane);
-    const mr = branch ? this.mrs?.[branch] : null;
-    // Sans voyant de CI ni marque de revue, l'étiquette n'aurait rien à dire.
-    return mr && mr.iid && (CI[mr.ci] || REVUE[mr.review]) ? mr : null;
-  }
-
   track(list, now) {
     let dirty = false;
     for (const a of list) {
@@ -230,7 +204,6 @@ export class AgentList {
     const full = byPriority || a.pinned;
     const title = full ? a.space_name || label : detail ?? (/^\d+$/.test(label) ? a.program?.name || label : label);
     const helperStatus = members.reduce((top, kid) => urgency(kid.status) > urgency(top) ? kid.status : top, null);
-    const mr = tree ? this.mrOf(a) : null;
     // Sélection en contour (HR-808) : filet d'accent sur l'agent au premier
     // plan, filet discret au survol, plus d'aplat.
     return h_flex().id(`agent-${a.address}`).h(tree ? 34 : 30).pl(tree ? indent : 8).pr(8).gap(7).rounded(7).flex_none().items_center()
@@ -267,7 +240,6 @@ export class AgentList {
             this.togglePin(a, cx);
           })
           .child(svg(`mods/workspace-chrome/${a.pinned ? "pin-off" : "pin"}.svg`).size(13))))
-      .when(Boolean(mr), el => el.child(mrPill(t, a.address, mr)))
       .when(this.hovered !== a.address, el => el.child(div().flex_none().text_size(11.5).text_color(t.dim).child(duration)));
   }
 
@@ -297,8 +269,6 @@ export class AgentList {
       return { ...agent, pinned: request.pinned };
     });
     const listed = new Map(list.map(a => [a.address, a.status]));
-    this.branches = new Map(panes().map(p => [p.pane, p.branch]));
-    this.mrs = shared("pipelines.mrs") ?? {};
     const families = new Map();
     for (const k of all) {
       if (!k.parent || k.state !== "live") continue;
