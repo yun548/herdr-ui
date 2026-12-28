@@ -8,7 +8,8 @@
  *   node boite.mjs brouillon <canal>      → { texte } proposé par Claude
  *   node boite.mjs envoyer '<json>'       → poste { canal, texte } en mon nom ; { ts }.
  *                                           Avec { propose } : la retouche est retenue.
- *   node boite.mjs style [refaire]        → { chemin, cree } ma fiche de style (créée si absente)
+ *   node boite.mjs style [refaire]        → { chemin, cree } ma fiche de style (créée si absente),
+ *                                           écrite sur jusqu'à 5000 de mes messages de l'année
  *   node boite.mjs traiter '<json>'       → { canal, dernier } masqué jusqu'au message suivant
  *
  * Le jeton Slack (jeton utilisateur xoxp-) vit dans le trousseau macOS, au même
@@ -45,6 +46,7 @@ import {
   nonLus,
   promptBrouillon,
   promptResume,
+  pourBrouillon,
 } from "./src/boite.js";
 import { aSonder } from "./src/planning.js";
 
@@ -83,9 +85,16 @@ const MOTIFS = Array.isArray(reglages().ignorer) ? reglages().ignorer : MOTIFS_I
 
 /** Ma fiche de style : un réglage que je relis et retouche, pas un cache. */
 const FICHE_STYLE = path.join(path.dirname(path.dirname(DONNEES)), "slack-inbox-style.md");
-const MODELE = process.env.SLACK_INBOX_MODELE || "haiku";
+const MODELE = process.env.SLACK_INBOX_MODELE || "sonnet";
 /** La fiche de style ne s'écrit qu'une fois : on prend un modèle qui observe mieux. */
 const MODELE_STYLE = process.env.SLACK_INBOX_MODELE_STYLE || "sonnet";
+/** La fiche s'écrit sur mes messages des 12 derniers mois, 5000 au plus. */
+const CORPUS_MAX = Number(process.env.SLACK_INBOX_CORPUS) || 5000;
+const CORPUS_FENETRE_S = 365 * 86_400;
+/** Un canal très bavard ne doit pas manger tout le budget d'appels : 5 pages de 999. */
+const CORPUS_PAGES_PAR_CANAL = 5;
+/** Le corpus sert à réécrire la fiche ; on ne le refait pas avant un mois, sauf `refaire`. */
+const CORPUS_VALIDITE = 30 * JOUR;
 /** Les retouches jointes à chaque brouillon. */
 const CORRECTIONS_JOINTES = 8;
 
@@ -146,7 +155,7 @@ const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 const appels = {};
 if (process.env.SLACK_INBOX_DEBUG) process.on("exit", () => process.stderr.write(`appels Slack : ${JSON.stringify(appels)}\n`));
 
-async function slack(methode, parametres = {}, essai = 0) {
+async function slack(methode, parametres = {}, { essais = 2 } = {}, essai = 0) {
   if (!TOKEN) throw new Echec("sans-jeton", { commande: COMMANDE_TROUSSEAU });
   appels[methode] = (appels[methode] ?? 0) + 1;
   const r = await fetch(`https://slack.com/api/${methode}`, {
@@ -158,10 +167,10 @@ async function slack(methode, parametres = {}, essai = 0) {
     body: new URLSearchParams(parametres),
     signal: AbortSignal.timeout(15_000),
   });
-  // Trop d'appels : Slack dit combien attendre. On attend, deux fois au plus.
-  if (r.status === 429 && essai < 2) {
+  // Trop d'appels : Slack dit combien attendre. On attend, `essais` fois au plus.
+  if (r.status === 429 && essai < essais) {
     await pause((Number(r.headers.get("retry-after")) || 2) * 1000);
-    return slack(methode, parametres, essai + 1);
+    return slack(methode, parametres, { essais }, essai + 1);
   }
   const reponse = await r.json().catch(() => ({ ok: false, error: `HTTP ${r.status}` }));
   if (!reponse.ok) {
@@ -435,7 +444,7 @@ async function brouillon(canal) {
   const moi = await identite();
   const info = (await slack("conversations.info", { channel: canal })).channel ?? { id: canal };
   const h = await slack("conversations.history", { channel: canal, limit: "15" });
-  const messages = (h.messages ?? []).filter((m) => !m.subtype || m.subtype === "bot_message").reverse();
+  const messages = pourBrouillon(h.messages);
   const n = await noms([info.user, ...messages.map((m) => m.user)]);
   const conv = conversation(info, messages, n, null, moi.id);
   const style = (await fiche(moi)).texte;
@@ -458,24 +467,59 @@ async function fiche(moi, refaire = false) {
       return { chemin: FICHE_STYLE, texte: sansEntete(fs.readFileSync(FICHE_STYLE, "utf8")), cree: false };
     } catch {}
   }
-  const etat = lisJson("etat.json", {});
-  const actives = Object.entries(etat)
-    .sort(([, a], [, b]) => Number(b.activite ?? 0) - Number(a.activite ?? 0))
-    .slice(0, 25)
-    .map(([id]) => id);
-  const historiques = await parLots(actives, 3, (id) => slack("conversations.history", { channel: id, limit: "100" }));
-  const messages = historiques
-    .flatMap((h) => h?.messages ?? [])
-    .sort((a, b) => Number(b.ts) - Number(a.ts));
-  const n = await noms([]);
-  const textes = mesMessages(messages, moi.id, n).slice(0, 150);
+  const textes = (await corpus(moi, refaire)).map((m) => m.texte);
   if (textes.length < 10) throw new Echec("pas assez de messages de toi pour écrire une fiche de style");
-  const texte = (await claude(SYSTEME_STYLE, promptStyle(textes, moi), 180_000, MODELE_STYLE)).trim();
-  fs.writeFileSync(
-    FICHE_STYLE,
-    `${ENTETE_FICHE}\n${texte}\n`,
-  );
-  return { chemin: FICHE_STYLE, texte, cree: true };
+  const texte = (await claude(SYSTEME_STYLE, promptStyle(textes, moi), 900_000, MODELE_STYLE)).trim();
+  // Une fiche que j'ai peut-être retouchée à la main : on la garde à côté avant de l'écraser.
+  if (fs.existsSync(FICHE_STYLE)) fs.copyFileSync(FICHE_STYLE, `${FICHE_STYLE}.bak`);
+  fs.writeFileSync(FICHE_STYLE, `${ENTETE_FICHE}\n${texte}\n`);
+  return { chemin: FICHE_STYLE, texte, cree: true, messages: textes.length };
+}
+
+/**
+ * Mes messages des douze derniers mois, du plus récent au plus ancien, gardés
+ * sur disque (mes-messages.json). Sans le droit search:read, on parcourt
+ * l'historique de chaque conversation, les plus actives d'abord, jusqu'à
+ * CORPUS_MAX messages de moi. Ce que j'ai posté via une app (un brouillon de
+ * Claude envoyé d'ici, par exemple) n'est pas ma plume : écarté.
+ */
+async function corpus(moi, refaire = false) {
+  const garde = lisJson("mes-messages.json", null);
+  if (!refaire && garde && Date.now() - garde.at < CORPUS_VALIDITE) return garde.messages;
+
+  const etat = { ...lisJson("etat-publics.json", {}), ...lisJson("etat.json", {}) };
+  const activite = (c) => Number(etat[c.id]?.activite ?? (c.updated ?? 0) / 1000);
+  const convs = [
+    ...(await mesConversations("im,mpim,private_channel")),
+    ...(await mesConversations("public_channel")),
+  ]
+    .filter((c) => !c.is_user_deleted && !(!c.is_im && !c.is_mpim && ignore(c.name, MOTIFS)))
+    .sort((a, b) => activite(b) - activite(a));
+
+  const oldest = String(Date.now() / 1000 - CORPUS_FENETRE_S);
+  const bruts = [];
+  await parLots(convs, 3, async (c) => {
+    let cursor = "";
+    for (let page = 0; page < CORPUS_PAGES_PAR_CANAL && bruts.length < CORPUS_MAX * 1.1; page++) {
+      const h = await slack(
+        "conversations.history",
+        { channel: c.id, oldest, limit: "999", ...(cursor ? { cursor } : {}) },
+        { essais: 6 },
+      );
+      for (const m of h.messages ?? []) if (m.user === moi.id && !m.bot_id && !m.app_id) bruts.push(m);
+      cursor = h.response_metadata?.next_cursor ?? "";
+      if (!cursor) break;
+    }
+  });
+
+  const n = await noms([]);
+  const messages = bruts
+    .sort((a, b) => Number(b.ts) - Number(a.ts))
+    .map((m) => ({ ts: m.ts, texte: mesMessages([m], moi.id, n)[0] }))
+    .filter((m) => m.texte)
+    .slice(0, CORPUS_MAX);
+  ecrisJson("mes-messages.json", { at: Date.now(), messages });
+  return messages;
 }
 
 const ENTETE_FICHE = [
@@ -519,7 +563,7 @@ async function execute(commande, argument) {
   if (commande === "traiter") return traiter(argument);
   if (commande === "style") {
     const r = await fiche(await identite(), argument === "refaire");
-    return { chemin: r.chemin, cree: r.cree };
+    return { chemin: r.chemin, cree: r.cree, ...(r.messages ? { messages: r.messages } : {}) };
   }
   throw new Echec(`commande inconnue : ${commande ?? "(aucune)"}`);
 }

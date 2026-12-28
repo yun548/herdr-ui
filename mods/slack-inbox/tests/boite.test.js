@@ -17,6 +17,7 @@ import {
   nonLus,
   promptBrouillon,
   promptResume,
+  pourBrouillon,
   quand,
 } from "../src/boite.js";
 
@@ -144,10 +145,19 @@ test("promptBrouillon : la conversation en données, la langue suit la conversat
   assert.match(p, /<conversation>/);
 });
 
-test("lisBrouillon : retire guillemets, blocs de code et préambule", () => {
-  assert.equal(lisBrouillon('  "Oui, je regarde avant midi."  '), "Oui, je regarde avant midi.");
-  assert.equal(lisBrouillon("```\nOui\n```"), "Oui");
-  assert.equal(lisBrouillon("« Oui »"), "Oui");
+test("lisBrouillon : seul le contenu de <message> compte, guillemets et blocs de code retirés", () => {
+  assert.equal(lisBrouillon('<message>  "Oui, je regarde avant midi."  </message>'), "Oui, je regarde avant midi.");
+  assert.equal(lisBrouillon("<message>```\nOui\n```</message>"), "Oui");
+  assert.equal(lisBrouillon("<message>« Oui »</message>"), "Oui");
+  assert.equal(lisBrouillon("<message>ligne 1\nligne 2</message>"), "ligne 1\nligne 2");
+});
+
+test("lisBrouillon : le raisonnement autour de <message> ne part jamais dans le brouillon", () => {
+  const sortie =
+    "Paul vient de poster le dernier message : Rental Place on EKS. C'est une annonce, donc une réaction courte.\n<message>Yesss :stonks:</message>";
+  assert.equal(lisBrouillon(sortie), "Yesss :stonks:");
+  // Sans balise, rien : mieux vaut pas de brouillon qu'un brouillon qui contient l'analyse.
+  assert.equal(lisBrouillon("C'est une annonce.\nYesss :stonks:"), "");
   assert.equal(lisBrouillon(""), "");
 });
 
@@ -263,4 +273,28 @@ test("lisible : gras, italique, barré et code Slack sans leurs marques", () => 
   assert.equal(lisible("documents (_contrat, état des lieux_)", {}), "documents (contrat, état des lieux)");
   assert.equal(lisible("~ancien~ nouveau", {}), "ancien nouveau");
   assert.equal(lisible("2*3*4 et snake_case_nom", {}), "2*3*4 et snake_case_nom");
+});
+
+test("promptBrouillon : les règles passent après la conversation (jamais de reprise, pas de relance)", () => {
+  const conv = conversation({ id: "D1", is_im: true, user: "U1" }, [{ ts: "1", user: "U1", text: "dispo ?" }], noms);
+  const p = promptBrouillon(conv, conv.messages, moi, { style: "T'en penses quoi ?" });
+  assert.ok(p.indexOf("</conversation>") < p.indexOf("Ne reprends jamais rien du message"));
+  assert.match(p, /force de proposition/);
+  assert.match(p, /Une annonce, une bonne nouvelle/);
+});
+
+test("pourBrouillon : un message renvoyé d'un fil dans le canal est le dernier message, les événements non", () => {
+  // conversations.history : du plus récent au plus ancien.
+  const h = [
+    { ts: "3", user: "U2", subtype: "channel_join", text: "a rejoint" },
+    { ts: "2", user: "U2", subtype: "thread_broadcast", thread_ts: "1", text: "RP sur EKS :stonks:" },
+    { ts: "1.5", bot_id: "B1", subtype: "bot_message", text: "bip boup" },
+    { ts: "1", user: "U1", text: "docs avant le paiement ?" },
+  ];
+  assert.deepEqual(pourBrouillon(h).map((m) => m.ts), ["1", "1.5", "2"]);
+});
+
+test("mesMessages : mes messages renvoyés d'un fil comptent pour la fiche", () => {
+  const t = mesMessages([{ user: "U0", subtype: "thread_broadcast", text: "Top" }, { user: "U0", subtype: "channel_join", text: "a rejoint" }], "U0");
+  assert.deepEqual(t, ["Top"]);
 });
