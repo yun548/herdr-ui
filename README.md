@@ -213,10 +213,19 @@ redémarrage de Herdr charge le nouveau code d'un mod.
 - **Un space suit son dossier**, celui où il a été créé. Un space créé dans
   ton dossier personnel s'affiche « ~ » : renomme-le (clic droit) ou crée-le
   dans le dossier du projet.
+- **Un dossier, un space.** Le bouton **+** (New space) demande le dossier ;
+  s'il a déjà son space, c'est celui-là qui s'affiche. Un space créé autrement
+  (raccourci, menu, mod worktree, `herdr-app do space.new`) pour un dossier qui
+  en a déjà un y est replié : ses terminaux deviennent des onglets du space
+  existant, sans être relancés, et le doublon disparaît. Une worktree ou un
+  sous-dossier compte comme son dépôt. Le dossier personnel est exempt, et les
+  doublons déjà ouverts au démarrage de Herdr ne sont pas touchés. Pour que
+  `cmd-n` demande aussi le dossier, mets dans `~/.config/herdr-app/keys.json` :
+  `"cmd-n": "sheet-tree:new-space"`.
 - **Ne modifie jamais un mod livré** dans `~/.config/herdr-app/mods/` : le
   prochain démarrage l'écrase. Fais-en un mod à toi, lié comme à l'étape 2.
 - **Tests** : `npm test` dans `mods/usage`, `mods/slack-status`, `mods/slack-inbox`,
-  `mods/prod`, `mods/depot` et `mod/`. `herdr-app check <dossier du mod>` charge un mod une fois et dit
+  `mods/prod`, `mods/depot`, `mods/sheet-tree` et `mod/`. `herdr-app check <dossier du mod>` charge un mod une fois et dit
   ce qui ne va pas.
 - **Les statuts Slack** vivent dans `mods/slack-status/src/statuts.js` :
   les packs français de switchboard, recopiés et réécrits au participe

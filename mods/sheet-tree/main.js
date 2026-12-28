@@ -1,11 +1,12 @@
 import { View, div, image } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
-import { agents, checking, terminals, keys, layout, openOverlay, props, run, spaces, theme, updates, window } from "herdr";
+import { agents, checking, terminals, keys, layout, nextCommand, openOverlay, props, run, spaces, theme, updates, window } from "herdr";
 import { AgentList, groupedBySpace } from "./agents.js";
 import { SidebarMenu, formatShortcut, icon } from "./menus.js";
-import { SpaceList } from "./spaces.js";
+import { SpaceList, nouveauSur } from "./spaces.js";
 import { boxedHeading, compteParEtat, etatsAffiches, marque, tickRule } from "./led.js";
 import { SIDEBAR, DEFAULT_SIDEBAR_WIDTH, expanded, findNode, sidebarMode, rememberWidth, toggleSidebar } from "./sidebar.js";
+
 
 export default class SheetSide extends View {
   init(_props, cx) {
@@ -17,6 +18,11 @@ export default class SheetSide extends View {
     if (this.part === "spaces" || this.part === "tree") {
       this.spaces = new SpaceList(cx, persist);
       this.scroll = ScrollHandle.new();
+      // keys.json : "cmd-n": "sheet-tree:new-space" — le dossier est demandé,
+      // comme avec le bouton.
+      if (persist) cx.spawn(async () => {
+        for (;;) if (await nextCommand() === "new-space") nouveauSur(null);
+      });
     }
     if (this.part === "agents" || this.part === "tree") {
       this.agents = new AgentList(cx, persist);
@@ -132,7 +138,7 @@ export default class SheetSide extends View {
       .when(searchRow, el => el.child(h_flex().flex_none().px(8).child(this.search(t, mac, width))))
       .child(this.heading(t, narrow ? "" : "Spaces").mt(1).mx(narrow ? 0 : 8)
         .when(narrow, el => el.justify_center().px(0))
-        .child(this.button(t, "sheet-new-space", "plus", "New space", () => run("space.new"))))
+        .child(this.button(t, "sheet-new-space", "plus", "New space", () => nouveauSur(null))))
       .child(v_flex().id("sheet-spaces").flex_1().min_h(0).px(narrow ? 0 : 8)
         .overflow_y_scrollbar().mode("hover").track_scroll(this.scroll)
         .on_size_change((_size, cx) => {
@@ -171,7 +177,7 @@ export default class SheetSide extends View {
       .when(searchRow, el => el.child(h_flex().flex_none().px(8).child(this.search(t, mac, width))))
       .child(this.heading(t, narrow ? "" : boxedHeading(t, "Spaces")).gap(8).mt(1).mx(narrow ? 0 : 8)
         .when(narrow, el => el.justify_center().px(0))
-        .child(this.button(t, "sheet-new-space", "plus", "New space", () => run("space.new"))))
+        .child(this.button(t, "sheet-new-space", "plus", "New space", () => nouveauSur(null))))
       .child(v_flex().id("sheet-tree").flex_1().min_h(0).px(narrow ? 0 : 8)
         .overflow_y_scrollbar().mode("hover").track_scroll(this.scroll)
         .on_size_change((_size, cx) => {
