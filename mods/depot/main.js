@@ -17,6 +17,11 @@ import { checking, closeOverlay, exec, home, pickFiles, props, theme } from "her
 import { depotDe } from "./src/depot.js";
 
 /** Lisible par Claude Code, et assez évident pour s'y retrouver à la main. */
+/** Le petit texte gris (âges, compteurs, détails) : Fira Code, livrée dans mods/sheet-tree/fonts/. */
+const MONO = "Fira Code";
+/** Le texte de l'interface en 500 (Medium) ; le petit texte gris en Fira Code se remet à 400. */
+const POIDS = 500;
+const graisse = (el) => div().size_full().flex().flex_col().font_weight(POIDS).child(el);
 const DOSSIER = () => `${home()}/Documents/depot-claude`;
 
 export default class Depot extends View {
@@ -86,6 +91,10 @@ export default class Depot extends View {
   }
 
   render() {
+    return graisse(this.vue());
+  }
+
+  vue() {
     const t = theme();
 
     return v_flex()
@@ -98,6 +107,7 @@ export default class Depot extends View {
       .child(
         div()
           .text_size(12.5)
+          .font_family(MONO).font_weight(400)
           .text_color(t.dim)
           .child(
             `Herdr en dépose une copie dans ${DOSSIER().replace(home(), "~")}, que Claude Code peut lire. L'original ne bouge pas.`,
@@ -117,13 +127,14 @@ export default class Depot extends View {
         .gap(8)
         .items_center()
         .text_size(12.5)
+        .font_family(MONO).font_weight(400)
         .text_color(t.muted)
         .child(svg("mods/workspace-chrome/spinner.svg").size(13).text_color(t.working).spin(900))
         .child("L'explorateur est ouvert…");
     }
 
     if (this.deposes.length === 0) {
-      return div().text_size(12.5).text_color(t.dim).child("Rien de déposé pour l'instant.");
+      return div().text_size(12.5).font_family(MONO).font_weight(400).text_color(t.dim).child("Rien de déposé pour l'instant.");
     }
 
     return v_flex()

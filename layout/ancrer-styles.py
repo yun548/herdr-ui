@@ -5,7 +5,9 @@ Branche les mods restylés façon HR-808 dans une mise en page clonée.
   (compteurs d'état dans le pied) ;
 - barre d'onglets : `sheet-tabs` → `barre-onglets` (voyants, numéros) ;
 - en-tête de pane : `sheet-pane` → `entete-pane` (étiquette du programme) ;
-- onglet Pipelines : voyant lu dans `pipelines.etat`.
+- onglet Pipelines : voyant lu dans `pipelines.etat` ;
+- police des mods : Inter (`ui_font` à la racine), livrée avec Fira Code dans
+  mods/sheet-tree/fonts/ (Geist, celle de Herdr, n'a qu'une graisse).
 
 Usage (après ancrer-onglets.py) :
     python3 layout/ancrer-styles.py pilotage
@@ -21,12 +23,16 @@ import sys
 
 REMPLACE = {"sheet-tabs": "barre-onglets", "sheet-pane": "entete-pane"}
 PARTS_GAUCHE = {"top", "foot"}
+POLICE_UI = "Inter"
 
 
 def corrige(noeud):
     """Vrai si quelque chose a changé sous ce nœud."""
     change = False
     if isinstance(noeud, dict):
+        if noeud.get("id") == "root" and noeud.get("ui_font") != POLICE_UI:
+            noeud["ui_font"] = POLICE_UI
+            change = True
         contenu = noeud.get("content")
         if isinstance(contenu, dict):
             mod = contenu.get("mod")

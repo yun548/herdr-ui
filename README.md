@@ -269,3 +269,10 @@ redémarrage de Herdr charge le nouveau code d'un mod.
   toutes les 5 min. Le cache vit dans `~/.config/herdr-app/data/prod/`. Pour
   revoir une MEP passée telle qu'elle était à un instant donné, sans toucher au
   cache : `node mods/prod/releve.mjs rejouer 2026-12-28T10:00:00Z`.
+- **Polices et graisse** : le texte des mods est en Inter, en 500 (Medium),
+  posé à la racine de chaque vue (`POIDS`) ; les graisses explicites (titres
+  en semi-gras) restent. Le petit texte gris (âges, compteurs, détails, pieds)
+  est en Fira Code, en 400 (constante `MONO` de chaque mod). Les deux polices
+  sont livrées dans `mods/sheet-tree/fonts/` (licences OFL) et Herdr les
+  charge au démarrage : rien à installer. Inter est la `ui_font` posée par
+  `layout/ancrer-styles.py` : Geist, la police de Herdr, n'a qu'une graisse.

@@ -31,6 +31,12 @@ const DELAI_RELEVE_MS = 10 * 60_000;
 /** Le rouge des pics et des nouvelles (même rouge que les échecs de Pipelines). */
 const ROUGE = "#f2655f";
 
+/** Le petit texte gris (âges, compteurs, détails) : Fira Code, livrée dans mods/sheet-tree/fonts/. */
+const MONO = "Fira Code";
+/** Le texte de l'interface en 500 (Medium) ; le petit texte gris en Fira Code se remet à 400. */
+const POIDS = 500;
+const graisse = (el) => div().size_full().flex().flex_col().font_weight(POIDS).child(el);
+
 async function releve() {
   const r = await exec("node", [`${appHome()}/mods/${MOD}/releve.mjs`, "etat"], { timeout: DELAI_RELEVE_MS });
   let sortie = null;
@@ -204,6 +210,10 @@ export default class Prod extends View {
   // ——— Affichage ———
 
   render(cx) {
+    return graisse(this.vue(cx));
+  }
+
+  vue(cx) {
     const t = theme();
     return v_flex().size_full().min_h(0).bg(t.chrome).text_color(t.foreground).text_size(15)
       .child(this.corps(t))
@@ -212,7 +222,7 @@ export default class Prod extends View {
 
   corps(t) {
     const e = this.etat;
-    const vide = (texte) => v_flex().flex_1().p(12).child(div().text_size(13).text_color(t.dim).child(texte));
+    const vide = (texte) => v_flex().flex_1().p(12).child(div().text_size(13).text_color(t.dim).font_family(MONO).font_weight(400).child(texte));
     if (!e) {
       if (this.commande) return vide("Range un jeton Grafana (compte de service, lecture) dans le trousseau : la commande est dans l'infobulle du pied.");
       return this.erreur ? v_flex().flex_1() : vide("Lecture de Grafana…");
@@ -239,7 +249,7 @@ export default class Prod extends View {
     const { led: marque, couleur } = teinteVerdict(t, e.verdict?.genre);
     const quand = dansLHeure ? `+${ecoule} min / 60` : `MEP ${ilYa(e.mep.fin)}`;
     return v_flex().flex_none().mx(2).px(12).py(10).gap(7).rounded(6).bg(t.raised)
-      .child(h_flex().items_center().text_size(11.5).text_color(t.muted)
+      .child(h_flex().items_center().text_size(11.5).text_color(t.muted).font_family(MONO).font_weight(400)
         .child(div().flex_1().min_w(0).truncate().child(`${e.mep.tag} · ${e.mep.projet}`))
         .child(div().flex_none().text_color(t.dim).child(quand)))
       .child(div().h(3).rounded(2).bg(t.chrome)
@@ -248,7 +258,7 @@ export default class Prod extends View {
         .child(led(t, e.verdict ? marque : "idle"))
         .child(div().flex_1().min_w(0).truncate().text_size(14).font_medium().text_color(couleur)
           .child(e.verdict?.titre ?? "Calcul en cours…")))
-      .child(v_flex().pl(21).text_size(12).text_color(t.muted)
+      .child(v_flex().pl(21).text_size(12).text_color(t.muted).font_family(MONO).font_weight(400)
         .children((e.verdict?.lignes ?? []).map((l) => div().child(l)))
         .when(!dansLHeure && Boolean(e.verdict), (el) => el.child(div().text_color(t.dim).child("dans l'heure qui a suivi la MEP"))));
   }
@@ -258,7 +268,7 @@ export default class Prod extends View {
     return h_flex().flex_none().items_center().gap(8).px(6).pt(4).pb(6)
       .child(div().flex_none().px(5).rounded(2).border(1).border_color(t.muted)
         .text_size(9.5).line_height("14px").font_semibold().text_color(t.foreground).child(libelle))
-      .child(div().flex_none().text_size(11).text_color(t.dim).child(String(n)))
+      .child(div().flex_none().text_size(11).text_color(t.dim).font_family(MONO).font_weight(400).child(String(n)))
       .child(div().flex_1().h(1).bg(t.border));
   }
 
@@ -271,7 +281,7 @@ export default class Prod extends View {
           .child(led(t, s.pic ? "rouge" : "done"))
           .child(div().flex_1().min_w(0).truncate().text_size(13.5).text_color(t.foreground).child(s.nom))
           .child(this.histogramme(t, s.barres))
-          .child(h_flex().flex_none().w(56).justify_end().gap(3).text_size(11.5)
+          .child(h_flex().flex_none().w(72).justify_end().gap(3).text_size(11.5).font_family(MONO).font_weight(400)
             .child(div().text_color(s.pic ? ROUGE : t.muted).child(String(s.n)))
             .child(div().text_color(t.dim).child(`/ ${Math.round(s.attendu)}`))),
       ));
@@ -328,7 +338,7 @@ export default class Prod extends View {
       .child(h_flex().items_center().gap(9)
         .child(led(t, marque))
         .child(div().flex_1().min_w(0).truncate().text_size(13.5).text_color(genre === "connue" ? t.muted : t.foreground).child(m.message))
-        .child(div().flex_none().text_size(11.5).text_color(couleurNombre).child(`${m.n}×`))
+        .child(div().flex_none().text_size(11.5).text_color(couleurNombre).font_family(MONO).font_weight(400).child(`${m.n}×`))
         .child(div().flex_none().w(10).text_size(10).text_color(t.dim).child(ouverte ? "▴" : "▸")));
     if (!ouverte) return ligne;
 
@@ -344,12 +354,12 @@ export default class Prod extends View {
         .child(texte);
 
     return ligne.child(v_flex().pl(21).gap(6)
-      .child(div().text_size(12).line_height("18px").text_color(t.muted).child(m.exemple || m.message))
-      .when(Boolean(m.raison), (el) => el.child(div().text_size(11.5).text_color(t.dim)
+      .child(div().text_size(12).line_height("18px").text_color(t.muted).font_family(MONO).font_weight(400).child(m.exemple || m.message))
+      .when(Boolean(m.raison), (el) => el.child(div().text_size(11.5).text_color(t.dim).font_family(MONO).font_weight(400)
         .child(`${genre === "bug" ? "Bug probable" : "Attendue"} : ${m.raison}${m.par === "claude" ? " (avis de Claude)" : ""}`)))
       .child(h_flex().items_center().gap(8).text_size(11.5).text_color(t.dim)
-        .child(div().flex_none().px(5).rounded(3).bg(t.chrome).text_color(t.muted).child(m.service))
-        .child(div().flex_1().min_w(0).truncate().child(`${m.n} fois · première à +${depuis} min`))
+        .child(div().flex_none().px(5).rounded(3).bg(t.chrome).text_color(t.muted).font_family(MONO).font_weight(400).child(m.service))
+        .child(div().flex_1().min_w(0).truncate().font_family(MONO).font_weight(400).child(`${m.n} fois · première à +${depuis} min`))
         .child(bouton("grafana", "↗ Grafana", "Ouvrir dans Grafana Explore", () => this.ouvre(m.lien))))
       .when(genre === "bug", (el) => el.child(h_flex()
         .child(bouton("corriger", "✎ Corriger",
@@ -397,7 +407,7 @@ export default class Prod extends View {
     const texte = this.erreur ?? this.message ?? (this.chargement ? "lecture de Grafana…" : e?.lu ? `lu ${ilYa(e.lu)}` : "");
     return h_flex().flex_none().h(34).px(12).gap(8).items_center().border_t(1).border_color(t.border).text_size(11.5)
       .when(reserves.length > 0, (el) => el.child(div().flex_none().text_color(t.blocked).child(reserves.join(" · "))))
-      .child(div().id("prod-pied").flex_1().min_w(0).truncate().text_right().text_color(this.erreur ? t.blocked : this.message ? t.accent : t.dim)
+      .child(div().id("prod-pied").flex_1().min_w(0).truncate().text_right().font_family(MONO).font_weight(400).text_color(this.erreur ? t.blocked : this.message ? t.accent : t.dim)
         .when(Boolean(this.commande), (el) => el.tooltip(`À ranger dans le trousseau :\n${this.commande}`))
         .child(texte))
       .child(div().id("prod-relire").w(24).h(22).flex_none().flex().items_center().justify_center().rounded(3)

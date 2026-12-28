@@ -17,6 +17,11 @@ import { quand, tronque } from "./src/boite.js";
 import { modeBrouillon, nomAffiche, textePied, voyantConversation } from "./src/etat.js";
 
 const MOD = "slack-inbox";
+/** Le petit texte gris (âges, compteurs, détails) : Fira Code, livrée dans mods/sheet-tree/fonts/. */
+const MONO = "Fira Code";
+/** Le texte de l'interface en 500 (Medium) ; le petit texte gris en Fira Code se remet à 400. */
+const POIDS = 500;
+const graisse = (el) => div().size_full().flex().flex_col().font_weight(POIDS).child(el);
 /** Le compteur que lit la barre d'onglets. */
 const PARTAGE_COMPTE = "slack-inbox.compte";
 
@@ -344,6 +349,10 @@ export default class SlackInbox extends View {
   // ——— Affichage ———
 
   render(cx) {
+    return graisse(this.vue(cx));
+  }
+
+  vue(cx) {
     const t = theme();
     return v_flex().size_full().min_h(0).bg(t.chrome).text_color(t.foreground)
       .child(
@@ -361,8 +370,8 @@ export default class SlackInbox extends View {
   pied(t, cx) {
     const texte = this.erreur ?? (this.chargement ? "lecture de Slack…" : this.lu ? `lu ${ilYa(this.lu)}` : "");
     return h_flex().flex_none().h(34).px(12).gap(8).items_center().border_t(1).border_color(t.border).text_size(11.5)
-      .child(div().flex_none().text_color(t.muted).child(textePied(this.conversations, this.resume)))
-      .child(div().flex_1().min_w(0).truncate().text_right().text_color(this.erreur ? t.blocked : t.dim)
+      .child(div().flex_none().font_family(MONO).font_weight(400).text_color(t.muted).child(textePied(this.conversations, this.resume)))
+      .child(div().flex_1().min_w(0).truncate().text_right().font_family(MONO).font_weight(400).text_color(this.erreur ? t.blocked : t.dim)
         .when(Boolean(this.commande), (el) => el.tooltip(`À ranger dans le trousseau :\n${this.commande}`))
         .child(texte))
       .child(this.touche(t, "slack-fiche", this.ficheEnCours ? "…" : "Aa", 28,
@@ -375,7 +384,7 @@ export default class SlackInbox extends View {
     return h_flex().flex_none().items_center().gap(8).px(2)
       .child(div().flex_none().px(5).rounded(2).border_1().border_color(t.muted)
         .text_size(9.5).line_height("14px").font_semibold().text_color(t.foreground).child(titre.toUpperCase()))
-      .when(nombre != null, (el) => el.child(div().flex_none().text_size(11).text_color(t.dim).child(String(nombre))))
+      .when(nombre != null, (el) => el.child(div().flex_none().font_family(MONO).font_weight(400).text_size(11).text_color(t.dim).child(String(nombre))))
       .child(div().flex_1().h(1).bg(t.border))
       .when(Boolean(droite), (el) => el.child(droite));
   }
@@ -383,7 +392,7 @@ export default class SlackInbox extends View {
   etatResume(t, cx) {
     const texte = this.resumeEnCours ? "résumé en cours…" : this.erreurResume ?? (this.resume ? ilYa(this.resume.at) : "");
     return h_flex().flex_none().items_center().gap(2)
-      .child(div().text_size(11).text_color(this.erreurResume ? t.blocked : t.dim).child(texte))
+      .child(div().font_family(MONO).font_weight(400).text_size(11).text_color(this.erreurResume ? t.blocked : t.dim).child(texte))
       .child(this.icone(t, "slack-resumer", "↻", "Refaire le résumé (un appel à Claude)", (cx) => this.resumer(cx, true)));
   }
 
@@ -392,7 +401,7 @@ export default class SlackInbox extends View {
     const r = this.resume;
     const bloc = v_flex().flex_none().gap(10).px(2);
     if (!r?.sujets?.length) {
-      return bloc.child(div().text_size(12.5).text_color(t.dim)
+      return bloc.child(div().font_family(MONO).font_weight(400).text_size(12.5).text_color(t.dim)
         .child(r ? "Rien sur la tech, le dev ou toi." : "Résumé en cours…"));
     }
     return bloc.children(r.sujets.map((s, i) =>
@@ -408,7 +417,7 @@ export default class SlackInbox extends View {
   liste(t, cx) {
     if (this.conversations == null) return div();
     if (!this.conversations.length) {
-      return div().px(2).py(4).text_size(12.5).text_color(t.dim).child("Personne n'attend de réponse de toi.");
+      return div().px(2).py(4).font_family(MONO).font_weight(400).text_size(12.5).text_color(t.dim).child("Personne n'attend de réponse de toi.");
     }
     return v_flex().gap(10).children(this.conversations.map((c) => this.carte(c, t, cx)));
   }
@@ -445,10 +454,10 @@ export default class SlackInbox extends View {
           .child(div().flex_1().min_w(0).truncate().text_size(13.5).font_semibold().text_color(t.foreground)
             .child(nomAffiche(c.titre)))
           .child(h_flex().flex_none().items_center().gap(6)
-            .child(div().text_size(11.5).text_color(t.dim).child(quand(c.dernier)))
+            .child(div().font_family(MONO).font_weight(400).text_size(11.5).text_color(t.dim).child(quand(c.dernier)))
             .when(c.compte > 1, (el) => el.child(
               h_flex().h(18).min_w(18).px(5).justify_center().items_center().rounded(9)
-                .bg(t.raised).text_size(11).font_semibold().text_color(t.muted).child(String(c.compte)),
+                .bg(t.raised).font_family(MONO).font_weight(400).text_size(11).font_semibold().text_color(t.muted).child(String(c.compte)),
             ))),
       )
       .child(this.fil(t, c))
@@ -468,7 +477,7 @@ export default class SlackInbox extends View {
         .child(trait)
         .child(v_flex().flex_1().min_w(0).py(3)
           .when(auteur, (el) => el.child(
-            div().text_size(9.5).font_semibold().text_color(t.dim).child(String(m.auteur ?? "").toUpperCase())))
+            div().font_family(MONO).font_weight(400).text_size(9.5).font_semibold().text_color(t.dim).child(String(m.auteur ?? "").toUpperCase())))
           .child(
             div().id(`slack-msg-${c.canal}-${i}`).tooltip(m.texte)
               .when(dernier, (el) => el.whitespace_normal().text_size(13.5).line_height("19px").text_color(t.foreground)
@@ -505,7 +514,7 @@ export default class SlackInbox extends View {
           .when(!ecrit, (el) => el.border_1().border_color(t.input).text_color(t.foreground))
           .child(led(t, voyant))
           .child(etiquette))
-        .when(Boolean(aide), (el) => el.child(div().text_size(11.5).text_color(t.dim).child(aide))))
+        .when(Boolean(aide), (el) => el.child(div().font_family(MONO).font_weight(400).text_size(11.5).text_color(t.dim).child(aide))))
       .child(
         Input.new(this.input).h(38).px(10).rounded(6).border_1().border_color(ecrit ? t.accent : t.input).bg(t.background)
           .text_size(13).text_color(t.foreground),

@@ -3,6 +3,8 @@ import { h_flex } from "gpui-base";
 import { agents, terminals, panes, focused, spaces, hc, run, shared, setAgentOrder, window, layoutOptions } from "herdr";
 import { caseMarque, etatsAffiches, marque, urgence as urgency } from "./led.js";
 
+/** Le petit texte gris (âges, compteurs, détails) : Fira Code, livrée dans mods/sheet-tree/fonts/. */
+const MONO = "Fira Code";
 const sections = { blocked: "Needs you", done: "Done", working: "Working", fond: "Background", idle: "Idle" };
 export const groupedBySpace = () => shared("agents.sort") === "grouped";
 
@@ -222,10 +224,10 @@ export class AgentList {
         .when(members.length > 0 && !forced, icon => icon.on_click(toggle)))
       .child(h_flex().flex_1().min_w(0).items_center().gap(5)
         .child(div().min_w(0).max_w(full && detail ? 112 : 200).truncate().when(tree, el => el.text_size(15.5)).text_color(a.status === "idle" && !a.focused ? idleInk(t) : t.foreground).child(title))
-        .when(full && Boolean(detail), el => el.child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(`· ${detail}`))))
-      .when(Boolean(machine), el => el.child(div().text_size(10).text_color(t.dim).child(machine)))
+        .when(full && Boolean(detail), el => el.child(div().flex_1().min_w(0).truncate().text_color(t.dim).font_family(MONO).font_weight(400).child(`· ${detail}`))))
+      .when(Boolean(machine), el => el.child(div().text_size(10).text_color(t.dim).font_family(MONO).font_weight(400).child(machine)))
       .when(members.length > 0, el => el.child(h_flex().id(`helper-fold-${a.address}`).gap(2).flex_none().items_center()
-        .text_size(11.5).text_color(folded ? t[helperStatus] ?? t.dim : t.dim)
+        .text_size(11.5).text_color(folded ? t[helperStatus] ?? t.dim : t.dim).font_family(MONO).font_weight(400)
         .when(!forced, btn => btn.h(18).px(3).rounded(4).cursor_pointer()
           .hover(s => s.bg(t.hover).text_color(t.foreground))
           .on_click(toggle).tooltip(folded ? "Show helpers" : "Hide helpers"))
@@ -240,7 +242,7 @@ export class AgentList {
             this.togglePin(a, cx);
           })
           .child(svg(`mods/workspace-chrome/${a.pinned ? "pin-off" : "pin"}.svg`).size(13))))
-      .when(this.hovered !== a.address, el => el.child(div().flex_none().text_size(11.5).text_color(t.dim).child(duration)))
+      .when(this.hovered !== a.address, el => el.child(div().flex_none().text_size(11.5).text_color(t.dim).font_family(MONO).font_weight(400).child(duration)))
       .when(parle(a.status), el => el.child(marque(t, a.status)));
   }
 
@@ -355,7 +357,7 @@ export class AgentList {
       const open = idle ? this.idleOpen : !this.folded.has(id);
       const header = h_flex().id(`agent-section-${id}`).mt(4).h(26).px(8).gap(7).flex_none().items_center().text_size(11.5)
         .text_color(idle ? t.muted : t[state] ?? t.dim).child(div().font_medium().truncate().child(label))
-        .when(byPriority || !open, el => el.child(div().text_color(t.dim).child(String(members.length))))
+        .when(byPriority || !open, el => el.child(div().text_color(t.dim).font_family(MONO).font_weight(400).child(String(members.length))))
         .rounded(7).hover(s => s.bg(t.hover)).cursor_pointer()
         .on_click((_e, cx) => {
           if (idle) {

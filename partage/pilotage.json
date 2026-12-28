@@ -426,7 +426,8 @@
                             {
                               "id": "pipelines-body",
                               "titre": "Pipelines",
-                              "compte": "pipelines.compte"
+                              "compte": "pipelines.compte",
+                              "etat": "pipelines.etat"
                             },
                             {
                               "id": "slack-body",
@@ -532,5 +533,6 @@
   "divider": {
     "width": 1,
     "color": "border"
-  }
+  },
+  "ui_font": "Inter"
 }

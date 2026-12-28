@@ -2,6 +2,11 @@ import { View, div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { panes, props, run, theme, home } from "herdr";
 
+/** Le petit texte gris (âges, compteurs, détails) : Fira Code, livrée dans mods/sheet-tree/fonts/. */
+const MONO = "Fira Code";
+/** Le texte de l'interface en 500 (Medium) ; le petit texte gris en Fira Code se remet à 400. */
+const POIDS = 500;
+const graisse = (el) => div().size_full().flex().flex_col().font_weight(POIDS).child(el);
 function folder(cwd) {
   if (!cwd) return "";
   const h = home();
@@ -57,6 +62,10 @@ export default class Pane extends View {
   }
 
   render() {
+    return graisse(this.vue());
+  }
+
+  vue() {
     const pane = props()?.pane;
     const all = panes();
     const p = all.find(p => p.pane === pane);
@@ -96,7 +105,7 @@ export default class Pane extends View {
         .on_click((_e, cx) => { cx.stop_propagation(); run("pane.zoom", { pane }); })
         .child(svg("mods/pane/unzoom.svg").size(12))
         .child(`Zoomed · ${all.filter(o => o.tab === p.tab).length} panes`)))
-      .child(div().flex_1().truncate().text_color(t.dim).child(p.branch ? `${folder(p.cwd)} · ${p.branch}` : folder(p.cwd)))
+      .child(div().flex_1().truncate().font_family(MONO).font_weight(400).text_color(t.dim).child(p.branch ? `${folder(p.cwd)} · ${p.branch}` : folder(p.cwd)))
       .when(st === "blocked", el => el.child(div().flex_none().px(6).h(18).flex().items_center().rounded(5).bg(t.blocked + "26").text_size(10.5).font_semibold().text_color(t.blocked).child("Needs you")))
       .when(this.hovered, el => el
         .child(this.button(t, `ph-r-${pane}`, "split-right", "pane.split", { direction: "right", pane }))

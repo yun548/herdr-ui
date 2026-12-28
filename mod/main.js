@@ -52,6 +52,11 @@ import {
  */
 const ROUGE_ECHEC = "#f2655f";
 
+/** Le petit texte gris (âges, compteurs, détails) : Fira Code, livrée dans mods/sheet-tree/fonts/. */
+const MONO = "Fira Code";
+/** Le texte de l'interface en 500 (Medium) ; le petit texte gris en Fira Code se remet à 400. */
+const POIDS = 500;
+const graisse = (el) => div().size_full().flex().flex_col().font_weight(POIDS).child(el);
 
 /*
  * Rien de personnel ici : les projets suivis et le dossier des clones viennent
@@ -306,6 +311,10 @@ export default class Pipelines extends View {
 
 
   render(cx) {
+    return graisse(this.vue(cx));
+  }
+
+  vue(cx) {
     const t = theme();
 
     return v_flex()
@@ -318,7 +327,7 @@ export default class Pipelines extends View {
 
   corps(t, cx) {
     if (this.chargement && this.rows.length === 0) {
-      return v_flex().flex_1().p(10).child(div().text_color(t.dim).child("Lecture de GitLab…"));
+      return v_flex().flex_1().p(10).child(div().font_family(MONO).font_weight(400).text_color(t.dim).child("Lecture de GitLab…"));
     }
 
     // L'erreur s'affiche en pied : « aucun pipeline » mentirait.
@@ -328,7 +337,7 @@ export default class Pipelines extends View {
       return v_flex()
         .flex_1()
         .p(10)
-        .child(div().text_color(t.dim).child("Aucun pipeline des 4 dernières heures."));
+        .child(div().font_family(MONO).font_weight(400).text_color(t.dim).child("Aucun pipeline des 4 dernières heures."));
     }
 
     // Lus une fois par rendu : tous les agents et leurs panes, pour toutes les lignes.
@@ -378,7 +387,7 @@ export default class Pipelines extends View {
           .text_color(t.foreground)
           .child(libelle.toUpperCase()),
       )
-      .child(div().text_color(t.dim).text_size(11).child(String(n)))
+      .child(div().font_family(MONO).font_weight(400).text_color(t.dim).text_size(11).child(String(n)))
       .child(div().flex_1().h(1).bg(t.border));
   }
 
@@ -412,7 +421,7 @@ export default class Pipelines extends View {
           // pousser l'âge hors du panneau.
           .child(div().flex_1().min_w_0().truncate().text_size(13.5).text_color(t.foreground).child(p.branch))
           .child(
-            div().flex_none().text_size(11.5).text_color(t.dim).child(ageLabel(p.status, p.updatedAt, ctx.now)),
+            div().flex_none().font_family(MONO).font_weight(400).text_size(11.5).text_color(t.dim).child(ageLabel(p.status, p.updatedAt, ctx.now)),
           ),
       );
 
@@ -431,7 +440,7 @@ export default class Pipelines extends View {
           .flex_1()
           .min_w_0()
           .truncate()
-          
+          .font_family(MONO).font_weight(400)
           .text_size(12)
           .text_color(echoue ? ROUGE_ECHEC : t.dim)
           .child(this.detail(row)),
@@ -496,7 +505,7 @@ export default class Pipelines extends View {
       })
       .child(div().size(8).flex_none().rounded(2).bg(couleurEspace(t, ctx.couleurs, a.space, t.accent)))
       .child(this.led(a.status, t, 10))
-      .child(div().truncate().text_size(12).text_color(t.muted).child(a.tab_name || a.title));
+      .child(div().truncate().font_family(MONO).font_weight(400).text_size(12).text_color(t.muted).child(a.tab_name || a.title));
   }
 
   /** Un stage, une case, comme le graphe de GitLab : passé, avec avertissements, en cours, en échec, à venir, sauté. */
@@ -561,7 +570,7 @@ export default class Pipelines extends View {
       .items_center()
       .border_t(1)
       .border_color(t.border)
-      
+      .font_family(MONO).font_weight(400)
       .text_size(11.5)
       .text_color(t.muted)
       .children(

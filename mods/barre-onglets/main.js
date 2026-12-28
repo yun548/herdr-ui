@@ -6,6 +6,11 @@ import { SIDEBAR, DEFAULT_SIDEBAR_WIDTH, expanded, findNode, railWidth, sidebarM
 
 // Same as the agents mod: drops a status glyph, keeps a leading bracket or quote.
 const clean = (s) => (s ?? "").replace(/^[^\p{L}\p{N}\p{Ps}\p{Pi}]+/u, "").replace(/^\[ [!.] \] /, "").trim();
+/** Le petit texte gris (âges, compteurs, détails) : Fira Code, livrée dans mods/sheet-tree/fonts/. */
+const MONO = "Fira Code";
+/** Le texte de l'interface en 500 (Medium) ; le petit texte gris en Fira Code se remet à 400. */
+const POIDS = 500;
+const graisse = (el) => div().size_full().flex().flex_col().font_weight(POIDS).child(el);
 const TAB_HEIGHT = 28;   // pastille
 const STEP_HEIGHT = 11;  // rangée du numéro sous la pastille
 
@@ -210,6 +215,10 @@ export default class Tabs extends View {
   }
 
   render(cx) {
+    return graisse(this.vue(cx));
+  }
+
+  vue(cx) {
     const t = theme();
     if (this.menu) return this.renderMenu(t);
     const space = spaces().find(p => p.active);
@@ -283,7 +292,7 @@ export default class Tabs extends View {
       // Sous la pastille : l'onglet actif a son numéro entre deux filets d'accent,
       // les autres juste le numéro en sourdine.
       const bar = () => div().flex_1().h(2).rounded(1).bg(t.accent);
-      const number = div().flex_none().text_size(9.5).font_semibold().text_color(c.active ? t.foreground : t.dim).child(step ? String(step) : "");
+      const number = div().flex_none().text_size(9.5).font_family(MONO).font_weight(400).font_semibold().text_color(c.active ? t.foreground : t.dim).child(step ? String(step) : "");
       const steprow = h_flex().h(STEP_HEIGHT).gap(5).items_center().justify_center()
         .when(c.active, el => el.child(bar()).child(number).child(bar()))
         .when(!c.active, el => el.child(number));
@@ -311,7 +320,7 @@ export default class Tabs extends View {
     const hiddenLeft = this.edges.left.filter(id => ids.has(id)), hiddenRight = this.edges.right.filter(id => ids.has(id));
     // How many tabs are off that side; a click lists them.
     const more = (side, hidden) => div().h(TAB_HEIGHT).flex_none().flex().items_center().when(side === "left", el => el.mr(4)).when(side === "right", el => el.ml(4).mr(6))
-      .child(h_flex().id(`more-${side}`).h(22).px(7).items_center().rounded(11).text_size(11.5).font_medium()
+      .child(h_flex().id(`more-${side}`).h(22).px(7).items_center().rounded(11).text_size(11.5).font_family(MONO).font_weight(400).font_medium()
         .bg(t.raised).text_color(t.muted).hover(s => s.bg(t.hover).text_color(t.foreground))
         .accessibility_label(`${hidden.length} more tabs`).tooltip(`${hidden.length} more`)
         .on_mouse_down("left", stop).on_click(() => openOverlay({ mod: "barre-onglets", kind: "popup", width: 220,

@@ -37,6 +37,12 @@ const CADENCE_MS = 5 * 60_000;
 /** En dessous, la colonne est repliée en rail : plus de place pour les mots. */
 const LARGEUR_REPLIEE = 160;
 
+/** Le petit texte gris (âges, compteurs, détails) : Fira Code, livrée dans mods/sheet-tree/fonts/. */
+const MONO = "Fira Code";
+/** Le texte de l'interface en 500 (Medium) ; le petit texte gris en Fira Code se remet à 400. */
+const POIDS = 500;
+const graisse = (el) => div().size_full().flex().flex_col().font_weight(POIDS).child(el);
+
 function trouve(noeud, id) {
   if (noeud?.id === id) return noeud;
   for (const enfant of noeud?.children ?? []) {
@@ -146,6 +152,10 @@ export default class SlackStatus extends View {
   }
 
   render() {
+    return graisse(this.vue());
+  }
+
+  vue() {
     const t = theme();
     return this.choix ? this.selecteur(t) : this.carte(t);
   }
@@ -173,7 +183,7 @@ export default class SlackStatus extends View {
         ? h_flex().flex_1().min_w(0).gap(6).items_center()
             .child(div().flex_none().text_size(13).child(emoji))
             .child(div().flex_1().min_w(0).truncate().text_color(t.foreground).tooltip(s.texte).child(s.texte))
-        : div().flex_1().min_w(0).truncate().text_color(t.dim).child("Aucun statut");
+        : div().flex_1().min_w(0).truncate().text_color(t.dim).font_family(MONO).font_weight(400).child("Aucun statut");
 
     return v_flex().id("slack-carte").size_full().min_h(0).px(14).py(9).gap(6)
       .child(
@@ -184,7 +194,7 @@ export default class SlackStatus extends View {
           )
           .child(div().flex_1().h(1).bg(t.border))
           .when(Boolean(this.envoi || fin), (el) =>
-            el.child(div().flex_none().text_size(11.5).text_color(t.dim).child(this.envoi ? "envoi…" : fin)),
+            el.child(div().flex_none().text_size(11.5).text_color(t.dim).font_family(MONO).font_weight(400).child(this.envoi ? "envoi…" : fin)),
           )
           .when(Boolean(s) && !this.envoi, (el) => el.child(this.bouton(t, "slack-effacer", "✕", "Effacer le statut", (cx) => this.pose(null, cx))))
           .child(this.boiteChanger(t)),
@@ -246,7 +256,7 @@ export default class SlackStatus extends View {
       .child(
         h_flex().h(40).flex_none().px(12).gap(8).items_center().border_t(1).border_color(t.border)
           .child(this.action(t, "slack-autres", "↻ Autres", () => { this.tour += 1; }))
-          .child(div().flex_1().min_w(0).truncate().text_size(11.5).text_color(this.erreur ? t.blocked : t.dim)
+          .child(div().flex_1().min_w(0).truncate().text_size(11.5).font_family(MONO).font_weight(400).text_color(this.erreur ? t.blocked : t.dim)
             .child(this.envoi ? "Envoi à Slack…" : this.erreur ?? ""))
           .child(this.action(t, "slack-effacer-choix", "Effacer mon statut", (cx) => this.pose(null, cx))),
       );
@@ -259,7 +269,7 @@ export default class SlackStatus extends View {
       .on_click((_e, cx) => this.pose(item, cx))
       .child(div().w(20).flex_none().text_size(15).child(glyphe(item.code)))
       .child(div().flex_1().min_w(0).whitespace_normal().text_size(12.5).line_height("17px").child(item.texte))
-      .child(div().flex_none().text_size(11).text_color(t.dim).child(duree(item.minutes)));
+      .child(div().flex_none().text_size(11).text_color(t.dim).font_family(MONO).font_weight(400).child(duree(item.minutes)));
   }
 
   action(t, id, texte, faire) {

@@ -22,6 +22,11 @@ import { checking, layout, props, run, shared, theme } from "herdr";
 import { pastille } from "./src/pastille.js";
 import { aEveiller } from "./src/eveil.js";
 
+/** Le petit texte gris (âges, compteurs, détails) : Fira Code, livrée dans mods/sheet-tree/fonts/. */
+const MONO = "Fira Code";
+/** Le texte de l'interface en 500 (Medium) ; le petit texte gris en Fira Code se remet à 400. */
+const POIDS = 500;
+const graisse = (el) => div().size_full().flex().flex_col().font_weight(POIDS).child(el);
 /** Le temps de laisser chaque onglet se dessiner (et lancer son mod) avant de passer au suivant. */
 const PAS_EVEIL_MS = 400;
 /**
@@ -78,6 +83,10 @@ export default class Onglets extends View {
   }
 
   render() {
+    return graisse(this.vue());
+  }
+
+  vue() {
     const t = theme();
     const actif = trouve(layout(), this.stack)?.active ?? this.onglets[0]?.id;
     return h_flex().size_full().px(14).gap(18).items_stretch().bg(t.chrome).border_b_1().border_color(t.border)
@@ -98,7 +107,7 @@ export default class Onglets extends View {
           .when(!choisi, (el) => el.hover((s) => s.text_color(t.muted)))
           .child(o.titre)
           .when(p !== null, (el) => el.child(
-            h_flex().items_center().gap(5).text_size(11).font_semibold()
+            h_flex().items_center().gap(5).text_size(11).font_family(MONO).font_weight(400).font_semibold()
               .text_color(p.vif ? t.blocked : t.muted)
               .child(led(t, p.etat))
               .child(String(p.compte)),

@@ -7,6 +7,11 @@ import { SpaceList, nouveauSur } from "./spaces.js";
 import { boxedHeading, compteParEtat, etatsAffiches, marque, tickRule } from "./led.js";
 import { SIDEBAR, DEFAULT_SIDEBAR_WIDTH, expanded, findNode, sidebarMode, rememberWidth, toggleSidebar } from "./sidebar.js";
 
+/** Le petit texte gris (âges, compteurs, détails) : Fira Code, livrée dans mods/sheet-tree/fonts/. */
+const MONO = "Fira Code";
+/** Le texte de l'interface en 500 (Medium) ; le petit texte gris en Fira Code se remet à 400. */
+const POIDS = 500;
+const graisse = (el) => div().size_full().flex().flex_col().font_weight(POIDS).child(el);
 
 export default class SheetSide extends View {
   init(_props, cx) {
@@ -42,7 +47,7 @@ export default class SheetSide extends View {
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click(() => run("app.palette"))
       .child(image("frame/welcome/herdr.png").size(16).rounded(4).flex_none())
       .child(div().flex_1().min_w(0).truncate().text_size(12.5).child("Search or run"))
-      .when(Boolean(hint) && width >= 210, el => el.child(div().flex_none().text_size(11).child(hint)));
+      .when(Boolean(hint) && width >= 210, el => el.child(div().flex_none().text_size(11).font_family(MONO).font_weight(400).child(hint)));
   }
 
   top(t, narrow, mac, width) {
@@ -68,7 +73,7 @@ export default class SheetSide extends View {
     const list = agents();
     const needs = groupedBySpace() ? list.filter(a => a.status === "blocked").length : 0;
     return h_flex().gap(6).items_center().child("Agents")
-      .when(list.length > 0, el => el.child(div().text_color(t.dim).opacity(0.8).child(String(list.length))))
+      .when(list.length > 0, el => el.child(div().text_color(t.dim).font_family(MONO).font_weight(400).opacity(0.8).child(String(list.length))))
       .when(needs > 0, el => el.child(div().text_color(t.blocked).child(`${needs} ${needs === 1 ? "needs" : "need"} you`)));
   }
 
@@ -92,7 +97,7 @@ export default class SheetSide extends View {
     // A hairline like the one over Agents: a long list ends here instead of running into the footer.
     return h_flex().size_full().px(8).items_center().justify_between().border_t(1).border_color(t.border)
       .child(h_flex().id("sheet-machines").h(28).min_w(0).px(8).gap(9).items_center().rounded(7)
-        .text_size(12.5).text_color(t.muted).hover(s => s.bg(t.hover).text_color(t.foreground)).cursor_pointer().on_click(openMachines)
+        .text_size(12.5).text_color(t.muted).font_family(MONO).font_weight(400).hover(s => s.bg(t.hover).text_color(t.foreground)).cursor_pointer().on_click(openMachines)
         .child(icon(machine ? "server" : "monitor", 15))
         .child(div().min_w(0).truncate().child(label)).child(icon("chevron-down", 13)))
       .child(h_flex().flex_1())
@@ -104,7 +109,7 @@ export default class SheetSide extends View {
   compteurs(t) {
     const n = compteParEtat(etatsAffiches(agents(), terminals()).values());
     const noms = { blocked: "t'attendent", done: "ont fini", working: "travaillent", fond: "attendent une tâche de fond", idle: "inactifs" };
-    return h_flex().id("sheet-compteurs").flex_none().gap(7).mr(4).items_center().text_size(11.5).text_color(t.muted)
+    return h_flex().id("sheet-compteurs").flex_none().gap(7).mr(4).items_center().text_size(11.5).text_color(t.muted).font_family(MONO).font_weight(400)
       .tooltip(Object.keys(noms).map(k => `${n[k]} ${noms[k]}`).join(" · "))
       .children(Object.keys(noms).filter(k => k !== "idle" && n[k] > 0)
         .map(k => h_flex().gap(4).items_center().child(marque(t, k, { compact: true, still: true })).child(String(n[k]))));
@@ -209,6 +214,10 @@ export default class SheetSide extends View {
   }
 
   render() {
+    return graisse(this.vue());
+  }
+
+  vue() {
     const t = theme();
     if (this.menu) return this.menu.render(t);
     const root = layout();

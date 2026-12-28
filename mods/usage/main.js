@@ -24,6 +24,12 @@ const CADENCE_MS = 15_000;
 /** En dessous, la colonne est repliée en rail : plus de place pour les mots. */
 const LARGEUR_REPLIEE = 160;
 
+/** Le petit texte gris (âges, compteurs, détails) : Fira Code, livrée dans mods/sheet-tree/fonts/. */
+const MONO = "Fira Code";
+/** Le texte de l'interface en 500 (Medium) ; le petit texte gris en Fira Code se remet à 400. */
+const POIDS = 500;
+const graisse = (el) => div().size_full().flex().flex_col().font_weight(POIDS).child(el);
+
 /** Chaque sévérité emprunte une couleur que tous les thèmes de Herdr ont. */
 const COULEUR = { normale: "accent", alerte: "working", critique: "blocked" };
 
@@ -103,6 +109,10 @@ export default class Usage extends View {
   }
 
   render() {
+    return graisse(this.vue());
+  }
+
+  vue() {
     const t = theme();
     const largeur = trouve(layout(), "sidebar")?.size?.px ?? 268;
     const etroit = largeur < LARGEUR_REPLIEE;
@@ -147,7 +157,7 @@ export default class Usage extends View {
       )
       .child(div().flex_1().h(1).bg(t.border))
       .when(Boolean(modele), (el) =>
-        el.child(div().flex_none().text_size(11.5).text_color(t.dim).child(modele)),
+        el.child(div().flex_none().text_size(11.5).text_color(t.dim).font_family(MONO).font_weight(400).child(modele)),
       );
   }
 
@@ -161,6 +171,7 @@ export default class Usage extends View {
       .items_center()
       .gap(10)
       .text_size(11.5)
+      .font_family(MONO).font_weight(400)
       .when(Boolean(vue.session), (el) =>
         el.child(div().min_w_0().truncate().text_color(t.muted).child(vue.session.tokens)),
       )
@@ -188,6 +199,7 @@ export default class Usage extends View {
             div()
               .min_w_0()
               .truncate()
+              .font_family(MONO).font_weight(400)
               .child(j.remise ? `${j.texte} · réinit. ${j.remise}` : j.texte),
           ),
       )
