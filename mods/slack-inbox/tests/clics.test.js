@@ -60,3 +60,25 @@ test("↻ relit Slack et affiche « Lecture… » aussitôt", () => {
   assert.equal(vue.chargement, true);
   assert.ok(cx.notifications > 0, "pas de redessin au clic");
 });
+
+test("↗ (dernière cellule de la bande) ouvre Slack avec le cx du clic", () => {
+  const vue = vueFermee();
+  const cx = clique("slack-ouvrir-D1");
+  assert.ok(cx.notifications > 0, "pas de redessin au clic");
+  assert.ok(globalThis.__faux.executions.some((e) => e[0] === "open"), "Slack n'a pas été ouvert");
+  assert.ok(vue);
+});
+
+test("Aa (pied) lance l'ouverture de la fiche de style et redessine aussitôt", () => {
+  const vue = vueFermee();
+  const cx = clique("slack-fiche");
+  assert.equal(vue.ficheEnCours, true);
+  assert.ok(cx.notifications > 0, "pas de redessin au clic");
+});
+
+test("↻ du résumé relance le résumé depuis la section", () => {
+  const vue = vueFermee();
+  const cx = clique("slack-resumer");
+  assert.equal(vue.resumeEnCours, true);
+  assert.ok(cx.notifications > 0, "pas de redessin au clic");
+});

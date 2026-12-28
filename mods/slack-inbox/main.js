@@ -14,6 +14,7 @@ import { h_flex, v_flex, InputState, Input } from "gpui-base";
 import { appHome, checking, exec, layout, notify, setShared, theme, window as win } from "herdr";
 
 import { quand, tronque } from "./src/boite.js";
+import { modeBrouillon, nomAffiche, textePied, voyantConversation } from "./src/etat.js";
 
 const MOD = "slack-inbox";
 /** Le compteur que lit la barre d'onglets. */
@@ -39,8 +40,6 @@ function trouve(noeud, id) {
   return null;
 }
 
-const GENRES = { dm: "Message direct", groupe: "Groupe", prive: "Canal privé", public: "Canal" };
-
 async function boite(args, timeout = 60_000) {
   const r = await exec("node", [`${appHome()}/mods/${MOD}/boite.mjs`, ...args], { timeout });
   let sortie = null;
@@ -54,6 +53,21 @@ async function boite(args, timeout = 60_000) {
     throw e;
   }
   return sortie;
+}
+
+/** Le voyant des autres mods : une alvéole de 12 px, la FORME de la marque dit l'état. Rien ne clignote. */
+function led(t, etat) {
+  const alveole = h_flex().size(12).flex_none().rounded_full().bg("#0000004d").items_center().justify_center();
+  if (etat === "working") return alveole.child(div().size(8).rounded_full().bg(t.working));
+  if (etat === "blocked") return alveole.child(div().size(7).rounded(1).bg(t.blocked));
+  if (etat === "done") return alveole.child(div().size(8).rounded_full().border(1.5).border_color(t.done));
+  return alveole.child(div().size(5).rounded_full().bg((t.idle ?? t.dim) + "80"));
+}
+
+/** Le séparateur à graduations : un filet, 17 crans de 4 px dessous. */
+function reglette(t) {
+  return h_flex().flex_none().h(6).mx(4).border_t(1).border_color(t.border).justify_between()
+    .children(Array.from({ length: 17 }, () => div().w(1).h(4).bg(t.border)));
 }
 
 function messageErreur(e) {
@@ -334,28 +348,34 @@ export default class SlackInbox extends View {
     return v_flex().size_full().min_h(0).bg(t.chrome).text_color(t.foreground)
       .child(
         v_flex().id("slack-inbox-corps").flex_1().min_h(0).overflow_y_scrollbar().p(12).gap(10)
-          .child(this.ligneEtat(t, cx))
-          .child(this.section(t, "CANAUX PUBLICS", this.etatResume(t, cx)))
+          .child(this.section(t, "CANAUX PUBLICS", null, this.etatResume(t, cx)))
           .child(this.blocResume(t))
-          .child(this.section(t, "À RÉPONDRE", null))
+          .child(reglette(t))
+          .child(this.section(t, "À RÉPONDRE", this.conversations?.length ?? null, null))
           .child(this.liste(t, cx)),
-      );
+      )
+      .child(this.pied(t, cx));
   }
 
-  ligneEtat(t, cx) {
-    const texte = this.erreur ?? (this.chargement ? "Lecture de Slack…" : `Mis à jour ${ilYa(this.lu)}`);
-    return h_flex().flex_none().items_center().gap(4).px(2)
-      .child(div().flex_1().min_w(0).truncate().text_size(11.5).text_color(this.erreur ? t.blocked : t.dim)
+  /** Le pied, épinglé sous la liste qui défile : compteurs, âge de la lecture (ou l'erreur), Aa et ↻. */
+  pied(t, cx) {
+    const texte = this.erreur ?? (this.chargement ? "lecture de Slack…" : this.lu ? `lu ${ilYa(this.lu)}` : "");
+    return h_flex().flex_none().h(34).px(12).gap(8).items_center().border_t(1).border_color(t.border).text_size(11.5)
+      .child(div().flex_none().text_color(t.muted).child(textePied(this.conversations, this.resume)))
+      .child(div().flex_1().min_w(0).truncate().text_right().text_color(this.erreur ? t.blocked : t.dim)
         .when(Boolean(this.commande), (el) => el.tooltip(`À ranger dans le trousseau :\n${this.commande}`))
         .child(texte))
-      .child(this.icone(t, "slack-fiche", this.ficheEnCours ? "…" : "Aa",
+      .child(this.touche(t, "slack-fiche", this.ficheEnCours ? "…" : "Aa", 28,
         "Ta fiche de style : comment Claude écrit à ta place", (cx) => this.ouvreFiche(cx)))
-      .child(this.icone(t, "slack-relire", "↻", "Relire Slack", (cx) => this.relis(cx)));
+      .child(this.touche(t, "slack-relire", "↻", 24, "Relire Slack", (cx) => this.relis(cx)));
   }
 
-  section(t, titre, droite) {
-    return h_flex().flex_none().items_center().gap(8).px(2).pt(4)
-      .child(div().flex_none().text_size(11).font_semibold().text_color(t.dim).child(titre))
+  /** Titre encadré façon sérigraphie, nombre facultatif, filet, puis l'élément de droite. */
+  section(t, titre, nombre, droite) {
+    return h_flex().flex_none().items_center().gap(8).px(2)
+      .child(div().flex_none().px(5).rounded(2).border_1().border_color(t.muted)
+        .text_size(9.5).line_height("14px").font_semibold().text_color(t.foreground).child(titre.toUpperCase()))
+      .when(nombre != null, (el) => el.child(div().flex_none().text_size(11).text_color(t.dim).child(String(nombre))))
       .child(div().flex_1().h(1).bg(t.border))
       .when(Boolean(droite), (el) => el.child(droite));
   }
@@ -367,19 +387,19 @@ export default class SlackInbox extends View {
       .child(this.icone(t, "slack-resumer", "↻", "Refaire le résumé (un appel à Claude)", (cx) => this.resumer(cx, true)));
   }
 
+  /** Les sujets, à plat : un voyant (corail si ça te concerne), le canal en étiquette, le texte. */
   blocResume(t) {
     const r = this.resume;
-    const carte = v_flex().flex_none().px(12).py(10).gap(8).rounded(10)
-      .bg(t.canvas ?? t.background).border_1().border_color(t.border);
+    const bloc = v_flex().flex_none().gap(10).px(2);
     if (!r?.sujets?.length) {
-      return carte.child(div().text_size(12.5).text_color(t.dim)
+      return bloc.child(div().text_size(12.5).text_color(t.dim)
         .child(r ? "Rien sur la tech, le dev ou toi." : "Résumé en cours…"));
     }
-    return carte.children(r.sujets.map((s, i) =>
+    return bloc.children(r.sujets.map((s, i) =>
       h_flex().id(`slack-sujet-${i}`).items_start().gap(8)
-        .child(div().flex_none().px(6).h(18).flex().items_center().rounded(5).text_size(11).font_semibold()
-          .bg(s.moi ? t.accent : teinte(t.accent, "1f")).text_color(s.moi ? t.accent_foreground : t.accent)
-          .child(s.canal || "#"))
+        .child(div().flex_none().mt(3).child(led(t, s.moi ? "blocked" : "idle")))
+        .child(div().flex_none().h(18).px(5).flex().items_center().rounded(3).border_1().border_color(t.input)
+          .text_size(11).font_semibold().text_color(t.foreground).child(s.canal || "#"))
         .child(div().flex_1().min_w(0).whitespace_normal().text_size(12.5).line_height("18px")
           .text_color(s.moi ? t.foreground : t.muted).child(s.resume)),
     ));
@@ -393,28 +413,37 @@ export default class SlackInbox extends View {
     return v_flex().gap(10).children(this.conversations.map((c) => this.carte(c, t, cx)));
   }
 
+  /** Une touche carrée de 24 px : initiales (message direct, groupe) ou glyphe (canal). */
   avatar(t, c) {
-    if (c.genre === "prive" || c.genre === "public") {
-      return div().size(30).flex_none().rounded(8).bg(t.raised).flex().items_center().justify_center()
-        .text_size(14).text_color(t.muted).child(c.genre === "prive" ? "🔒" : "#");
+    const touche = () => div().size(24).flex_none().rounded(4).flex().items_center().justify_center();
+    if (c.genre === "public") {
+      return touche().bg(t.raised).text_size(13).font_bold().text_color(t.muted).child("#");
     }
-    const fond = c.genre === "groupe" ? t.raised : couleur(t, c.canal);
-    return div().size(30).flex_none().rounded(15).bg(fond).flex().items_center().justify_center()
-      .text_size(12).font_semibold().text_color(c.genre === "groupe" ? t.muted : t.accent_foreground)
+    if (c.genre === "prive") {
+      // Un cadenas dessiné : anse en arc au-dessus d'un corps plein.
+      return touche().bg(t.raised).child(
+        v_flex().items_center()
+          .child(div().w(6).h(5).rounded_t(3).border(1.5).border_color(t.muted))
+          .child(div().w(10).h(7).rounded(1.5).bg(t.muted)),
+      );
+    }
+    const groupe = c.genre === "groupe";
+    return touche().bg(groupe ? t.raised : couleur(t, c.canal))
+      .text_size(10.5).font_bold().text_color(groupe ? t.muted : t.accent_foreground)
       .child(initiales(c.titre));
   }
 
   carte(c, t, cx) {
     const ouverte = this.ouverte === c.canal;
-    const titre = c.titre.replace(/^🔒 #/, "");
-    return v_flex().id(`slack-conv-${c.canal}`).flex_none().p(12).gap(10).rounded(12)
-      .bg(t.canvas ?? t.background).border_1().border_color(ouverte ? t.accent : t.border)
+    const voyant = voyantConversation(c.canal, { ouverte: this.ouverte, etat: this.etat, propose: this.propose });
+    return v_flex().id(`slack-conv-${c.canal}`).flex_none().p(10).gap(8).rounded(8)
+      .border_1().border_color(ouverte ? t.accent : t.border)
       .child(
-        h_flex().items_center().gap(10)
+        h_flex().items_center().gap(9)
+          .child(led(t, voyant))
           .child(this.avatar(t, c))
-          .child(v_flex().flex_1().min_w(0).gap(1)
-            .child(div().truncate().text_size(14).font_semibold().text_color(t.foreground).child(titre))
-            .child(div().text_size(11.5).text_color(t.dim).child(GENRES[c.genre] ?? "")))
+          .child(div().flex_1().min_w(0).truncate().text_size(13.5).font_semibold().text_color(t.foreground)
+            .child(nomAffiche(c.titre)))
           .child(h_flex().flex_none().items_center().gap(6)
             .child(div().text_size(11.5).text_color(t.dim).child(quand(c.dernier)))
             .when(c.compte > 1, (el) => el.child(
@@ -426,92 +455,126 @@ export default class SlackInbox extends View {
       .child(ouverte ? this.reponse(t, c, cx) : this.actions(t, c, cx));
   }
 
-  /** Les derniers messages, décalés derrière un filet : le plus récent en entier, les autres sur une ligne. */
+  /** Les derniers messages en arbre, comme la barre latérale : ├ pour les anciens (une ligne), └ pour le dernier (en entier). */
   fil(t, c) {
     const visibles = c.messages.slice(-3);
-    const lignes = [];
-    visibles.forEach((m, i) => {
+    const lignes = visibles.map((m, i) => {
       const dernier = i === visibles.length - 1;
-      if (c.genre !== "dm" && m.auteur !== visibles[i - 1]?.auteur) {
-        lignes.push(div().text_size(13).font_semibold().text_color(t.muted).child(m.auteur));
-      }
-      lignes.push(
-        div().id(`slack-msg-${c.canal}-${i}`).tooltip(m.texte)
-          .when(dernier, (el) => el.whitespace_normal().text_size(14).line_height("20px").text_color(t.foreground)
-            .child(tronque(m.texte, 320)))
-          .when(!dernier, (el) => el.truncate().text_size(13.5).text_color(t.muted).child(tronque(m.texte, 120))),
-      );
+      const auteur = c.genre !== "dm" && m.auteur !== visibles[i - 1]?.auteur;
+      const trait = dernier
+        ? div().w(9).h(12).flex_none().border_l(1).border_b(1).border_color(t.input).rounded_bl(3)
+        : div().w(9).flex_none().border_l(1).border_color(t.input);
+      return h_flex().items_stretch().gap(6)
+        .child(trait)
+        .child(v_flex().flex_1().min_w(0).py(3)
+          .when(auteur, (el) => el.child(
+            div().text_size(9.5).font_semibold().text_color(t.dim).child(String(m.auteur ?? "").toUpperCase())))
+          .child(
+            div().id(`slack-msg-${c.canal}-${i}`).tooltip(m.texte)
+              .when(dernier, (el) => el.whitespace_normal().text_size(13.5).line_height("19px").text_color(t.foreground)
+                .child(tronque(m.texte, 320)))
+              .when(!dernier, (el) => el.truncate().text_size(12.5).text_color(t.muted).child(tronque(m.texte, 120))),
+          ));
     });
-    return h_flex().items_stretch().gap(10).ml(14)
-      .child(div().w(2).flex_none().rounded(1).bg(t.border))
-      .child(v_flex().flex_1().min_w(0).gap(4).children(lignes));
+    return v_flex().ml(20).children(lignes);
   }
 
   actions(t, c, cx) {
     const largeur = trouve(layout(), "pipelines")?.size?.px ?? 300;
     const libelle = largeur < LARGEUR_ETROITE ? "✦ Proposer" : "✦ Proposer une réponse";
-    return h_flex().items_center().gap(4)
+    return h_flex().items_center().gap(8)
       .child(this.bouton(t, `slack-proposer-${c.canal}`, "ia", libelle, "Claude écrit un brouillon, tu le relis", (cx) => this.proposeReponse(c, cx)))
       .child(div().flex_1())
-      .child(this.icone(t, `slack-repondre-${c.canal}`, "✎", "Répondre toi-même", (cx) => this.ouvre(c, cx)))
-      .child(this.icone(t, `slack-traite-${c.canal}`, "✓", "Traité : masquer jusqu'au prochain message", (cx) => this.traite(c, cx)))
-      .child(this.icone(t, `slack-ouvrir-${c.canal}`, "↗", "Ouvrir dans Slack", (cx) => this.ouvreDansSlack(c)));
+      // Trois cellules jointes par des filets d'1 px.
+      .child(h_flex().flex_none().rounded(4).border_1().border_color(t.input).overflow_hidden()
+        .child(this.cellule(t, `slack-repondre-${c.canal}`, "✎", false, "Répondre toi-même", (cx) => this.ouvre(c, cx)))
+        .child(this.cellule(t, `slack-traite-${c.canal}`, "✓", true, "Traité : masquer jusqu'au prochain message", (cx) => this.traite(c, cx)))
+        .child(this.cellule(t, `slack-ouvrir-${c.canal}`, "↗", true, "Ouvrir dans Slack", (cx) => this.ouvreDansSlack(c))));
   }
 
   reponse(t, c, cx) {
-    const ecrit = this.etat === "brouillon";
-    const etiquette = ecrit ? "✦ Claude écrit…" : this.propose ? "✦ Brouillon de Claude" : "Ta réponse";
-    return v_flex().gap(8)
-      .child(h_flex().items_center().gap(6).text_size(11.5)
-        .child(div().text_color(this.propose || ecrit ? t.accent : t.muted).child(etiquette))
-        .when(Boolean(this.propose) && !ecrit, (el) => el.child(div().text_color(t.dim).child("· relis avant d'envoyer"))))
+    const mode = modeBrouillon({ etat: this.etat, propose: this.propose });
+    const ecrit = mode === "ecrit";
+    const etiquette = { ecrit: "✦ Claude écrit", pret: "✦ Brouillon prêt", mien: "Ta réponse" }[mode];
+    const voyant = { ecrit: "working", pret: "done", mien: "idle" }[mode];
+    const aide = { ecrit: "quelques secondes", pret: "relis avant d'envoyer", mien: "" }[mode];
+    return v_flex().gap(10)
+      .child(h_flex().items_center().gap(8)
+        .child(h_flex().flex_none().h(20).pl(4).pr(7).gap(6).items_center().rounded(4).text_size(11.5).font_semibold()
+          .when(ecrit, (el) => el.bg(t.accent).text_color(t.accent_foreground))
+          .when(!ecrit, (el) => el.border_1().border_color(t.input).text_color(t.foreground))
+          .child(led(t, voyant))
+          .child(etiquette))
+        .when(Boolean(aide), (el) => el.child(div().text_size(11.5).text_color(t.dim).child(aide))))
       .child(
-        Input.new(this.input).h(36).px(10).rounded(8).border_1().border_color(t.input).bg(t.background)
+        Input.new(this.input).h(38).px(10).rounded(6).border_1().border_color(ecrit ? t.accent : t.input).bg(t.background)
           .text_size(13).text_color(t.foreground),
       )
       .child(
-        h_flex().items_center().gap(6).flex_wrap()
+        h_flex().items_center().gap(6).flex_wrap().opacity(ecrit ? 0.45 : 1)
           .child(this.bouton(t, `slack-envoyer-${c.canal}`, "plein", this.etat === "envoi" ? "Envoi…" : "Envoyer ↵", "Poster en ton nom (Entrée)", (cx) => this.envoie(cx)))
-          .child(this.bouton(t, `slack-autre-${c.canal}`, "fantome", "↻ Autre", "Un autre brouillon de Claude", (cx) => this.proposeReponse(c, cx)))
+          .child(this.bouton(t, `slack-autre-${c.canal}`, "boite", "↻ Autre", "Un autre brouillon de Claude", (cx) => this.proposeReponse(c, cx)))
           .child(div().flex_1())
-          .child(this.bouton(t, `slack-annuler-${c.canal}`, "fantome", "Annuler", "Fermer sans rien envoyer", (cx) => this.ferme(cx))),
+          .child(this.bouton(t, `slack-annuler-${c.canal}`, "boite", "Annuler", "Fermer sans rien envoyer", (cx) => this.ferme(cx), true)),
       )
       .when(Boolean(this.erreurReponse), (el) => el.child(
         div().text_size(11.5).text_color(t.blocked).whitespace_normal().child(this.erreurReponse),
       ));
   }
 
-  /** genre : « ia » (l'action de Claude, teintée), « plein » (la seule action pleine), « fantome ». */
-  bouton(t, id, genre, texte, aide, action) {
-    const b = h_flex().id(id).flex_none().h(28).px(11).items_center().rounded(8).text_size(12.5).font_medium()
-      .cursor_pointer().tooltip(aide)
+  /** Branche le clic : `action` reçoit le cx du clic, celui du rendu ne vaut plus rien ici. */
+  clic(el, aide, action) {
+    return el.cursor_pointer().tooltip(aide)
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-      // `action` reçoit le cx du clic : celui du rendu ne vaut plus rien ici.
       .on_click((_e, cx) => {
         cx.stop_propagation();
         action(cx);
         cx.notify();
-      })
-      .child(texte);
+      });
+  }
+
+  /** genre : « ia » (l'action de Claude, teintée), « plein » (la seule action pleine), « boite » (cadre d'1 px). */
+  bouton(t, id, genre, texte, aide, action, discret = false) {
+    const boite = genre === "boite";
+    const b = this.clic(
+      h_flex().id(id).flex_none().h(boite ? 24 : 26).px(boite ? 9 : 11).items_center().rounded(boite ? 4 : 6)
+        .text_size(12).font_medium(),
+      aide, action,
+    ).child(texte);
     if (genre === "ia") {
       return b.bg(teinte(t.accent, "24")).border_1().border_color(teinte(t.accent, "47")).text_color(t.accent)
         .hover((s) => s.bg(teinte(t.accent, "38")));
     }
-    if (genre === "plein") return b.bg(t.accent).text_color(t.accent_foreground).hover((s) => s.opacity(0.88));
-    return b.text_color(t.muted).hover((s) => s.bg(t.hover).text_color(t.foreground));
+    if (genre === "plein") return b.font_semibold().bg(t.accent).text_color(t.accent_foreground).hover((s) => s.opacity(0.88));
+    return b.border_1().border_color(t.input).text_color(discret ? t.muted : t.foreground)
+      .hover((s) => s.bg(t.hover).text_color(t.foreground));
+  }
+
+  /** Une cellule 26×24 de la bande ✎ ✓ ↗ ; les suivantes portent un filet à gauche. */
+  cellule(t, id, texte, filet, aide, action) {
+    return this.clic(
+      div().id(id).w(26).h(24).flex_none().flex().items_center().justify_center().text_size(12).text_color(t.foreground)
+        .when(filet, (el) => el.border_l(1).border_color(t.input))
+        .hover((s) => s.bg(t.hover)),
+      aide, action,
+    ).child(texte);
+  }
+
+  /** Une touche encadrée du pied : largeur au choix, 22 px de haut. */
+  touche(t, id, texte, largeur, aide, action) {
+    return this.clic(
+      div().id(id).w(largeur).h(22).flex_none().flex().items_center().justify_center().rounded(3)
+        .border_1().border_color(t.input).text_size(11.5).text_color(t.foreground)
+        .hover((s) => s.bg(t.hover)),
+      aide, action,
+    ).child(texte);
   }
 
   icone(t, id, texte, aide, action) {
-    return div().id(id).size(26).flex_none().flex().items_center().justify_center().rounded(6)
-      .text_size(13).text_color(t.dim).cursor_pointer().tooltip(aide)
-      .hover((s) => s.bg(t.hover).text_color(t.foreground))
-      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-      // `action` reçoit le cx du clic : celui du rendu ne vaut plus rien ici.
-      .on_click((_e, cx) => {
-        cx.stop_propagation();
-        action(cx);
-        cx.notify();
-      })
-      .child(texte);
+    return this.clic(
+      div().id(id).size(22).flex_none().flex().items_center().justify_center().rounded(4)
+        .text_size(13).text_color(t.dim).hover((s) => s.bg(t.hover).text_color(t.foreground)),
+      aide, action,
+    ).child(texte);
   }
 }
