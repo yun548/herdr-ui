@@ -7,7 +7,7 @@
  * Herdr, et sont couvertes par `npm test`.
  */
 
-import { View, div, svg } from "gpui-kit";
+import { View, div } from "gpui-kit";
 import { v_flex, h_flex, Progress, ProgressTrack, ProgressIndicator } from "gpui-base";
 import {
   exec,
@@ -24,7 +24,9 @@ import {
 
 import { selectVisible } from "./src/select.js";
 import { needsJobs, buildRow, markOf } from "./src/rows.js";
-import { fetchPipelines, fetchJobs, retryJob, fetchTrace, fetchUsername } from "./src/gitlab.js";
+import { fetchPipelines, fetchJobs, retryJob, fetchTrace, fetchUsername, fetchOpenMrs } from "./src/gitlab.js";
+import { etatLed, pireEtat } from "./src/etat.js";
+import { construireMrs } from "./src/mrs.js";
 import { lireConfig, CONFIG_FICHIER } from "./src/config.js";
 import {
   buildFixPrompt,
@@ -47,6 +49,12 @@ const CADENCE_MS = 30_000;
 
 /** Lu par la barre d'onglets, qui affiche le nombre de pipelines à côté du titre. */
 const COMPTE_PARTAGE = "pipelines.compte";
+
+/** Pire état des lignes visibles ("blocked"|"working"|"done"|"idle", null sans ligne) : la LED de l'onglet. */
+const ETAT_PARTAGE = "pipelines.etat";
+
+/** { [branche source]: { iid, url, ci, review, draft } } : les MR ouvertes, pour les pastilles de la barre latérale. */
+const MRS_PARTAGE = "pipelines.mrs";
 
 /**
  * Lanceur réel : `glab api …`, stdout rendu tel quel.
@@ -113,6 +121,21 @@ export default class Pipelines extends View {
           bruts.push(...(await fetchPipelines(projet, this.utilisateur, glab, this.mrConnues)));
         }
 
+        // Les MR ouvertes : un appel de liste par projet. Un échec garde la
+        // dernière carte connue et ne bloque pas les pipelines.
+        try {
+          const mrs = [];
+          for (const projet of config.projets) {
+            mrs.push(...(await fetchOpenMrs(projet, this.utilisateur, glab)));
+          }
+          // Les pipelines déjà lus (triés du plus récent au plus ancien) servent de repli pour le CI.
+          const statuts = new Map();
+          for (const p of bruts) if (!statuts.has(p.branch)) statuts.set(p.branch, p.status);
+          setShared(MRS_PARTAGE, construireMrs(mrs, statuts));
+        } catch {
+          /* dernière carte conservée */
+        }
+
         const visibles = selectVisible(bruts, new Date());
 
         const rows = [];
@@ -126,6 +149,7 @@ export default class Pipelines extends View {
         this.rows = rows;
         // Le nombre s'affiche dans l'onglet « Pipelines » (mods/onglets) : plus de titre ici.
         setShared(COMPTE_PARTAGE, rows.length);
+        setShared(ETAT_PARTAGE, pireEtat(rows));
         this.error = null;
         this.vuA = new Date();
       } catch (e) {
@@ -355,20 +379,14 @@ export default class Pipelines extends View {
       );
   }
 
-  /** Le rouage est réservé à ce qui tourne vraiment (voir markOf). */
+  /** La LED d'état (même code dans chaque mod) : douille de 12 px et un repère par état. */
   marque(p, t) {
-    switch (markOf(p.status)) {
-      case "passe":
-        return div().text_color(t.ansi2).child("✓");
-      case "echoue":
-        return div().text_color(t.ansi1).child("✕");
-      case "attend":
-        return div().text_color(t.muted).child("▸");
-      case "inerte":
-        return div().text_color(t.dim).child("–");
-      default:
-        return svg("mods/workspace-chrome/spinner.svg").size(15).text_color(t.working).spin(900);
-    }
+    const etat = etatLed(p.status);
+    const socle = div().size(12).flex_none().flex().items_center().justify_center().rounded_full().bg("#0000004d");
+    if (etat === "working") return socle.child(div().size(8).rounded_full().bg(t.working));
+    if (etat === "blocked") return socle.child(div().size(7).rounded(1).bg(t.blocked));
+    if (etat === "done") return socle.child(div().size(8).rounded_full().border(1.5).border_color(t.done));
+    return socle.child(div().size(5).rounded_full().bg(t.idle + "80"));
   }
 
   detail(row) {

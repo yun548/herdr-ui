@@ -10,6 +10,8 @@
  */
 
 /** Slack refuse un texte de statut plus long. */
+import { EMOJIS } from "./emojis.js";
+
 export const STATUT_MAX = 100;
 
 /** Combien de lignes une page de suggestions montre. */
@@ -203,7 +205,11 @@ export function duree(minutes) {
 /** Le glyphe d'un code, sinon « :code: » — Slack, lui, saura le dessiner. */
 export function glyphe(glyphes, code) {
   if (!code) return "";
-  return glyphes[code] ?? `:${code}:`;
+  // « wave::skin-tone-2 » : la teinte est ignorée, le geste reste.
+  const base = code.split("::")[0];
+  // Les packs d'abord, puis le jeu standard de Slack ; un émoji maison (une
+  // image propre à l'espace Slack) n'a pas de caractère : rien plutôt que « :code: ».
+  return glyphes[code] ?? glyphes[base] ?? EMOJIS[base] ?? "";
 }
 
 /** Le profil Slack d'un statut ; un statut vide l'efface. */

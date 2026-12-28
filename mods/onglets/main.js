@@ -9,13 +9,26 @@
  *                  { "id": "slack-body", "titre": "Slack", "compte": "slack-inbox.compte", "vif": true } ] }
  *
  * `compte` est une clé de `shared` : le mod de l'onglet y pose un nombre, la
- * barre l'affiche dans une pastille à côté du titre. `vif` : la pastille passe
- * en couleur d'accent quand le nombre n'est pas nul (des messages qui attendent).
+ * barre l'affiche à côté du titre, précédé d'une LED, et le masque à 0.
+ * `vif` : LED « bloqué » et nombre en couleur d'alerte (des messages qui
+ * attendent). Sinon `etat` (clé de `shared`, ex. "pipelines.etat") donne la
+ * LED : "blocked" | "working" | "done" | "idle", le nombre restant discret.
  */
 
 import { View, div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { checking, layout, props, run, shared, theme } from "herdr";
+
+import { pastille } from "./src/pastille.js";
+
+/** La LED partagée par les mods (même code partout) : douille de 12 px et un repère par état. */
+function led(t, etat) {
+  const socle = div().size(12).flex_none().flex().items_center().justify_center().rounded_full().bg("#0000004d");
+  if (etat === "working") return socle.child(div().size(8).rounded_full().bg(t.working));
+  if (etat === "blocked") return socle.child(div().size(7).rounded(1).bg(t.blocked));
+  if (etat === "done") return socle.child(div().size(8).rounded_full().border(1.5).border_color(t.done));
+  return socle.child(div().size(5).rounded_full().bg(t.idle + "80"));
+}
 
 function trouve(noeud, id) {
   if (noeud?.id === id) return noeud;
@@ -45,9 +58,7 @@ export default class Onglets extends View {
   }
 
   onglet(t, o, choisi) {
-    const brut = o.compte ? shared(o.compte) : null;
-    const n = typeof brut === "number" ? brut : null;
-    const vif = Boolean(o.vif) && n > 0;
+    const p = pastille(o, o.compte ? shared(o.compte) : null, o.etat ? shared(o.etat) : null);
     return v_flex().id(`onglet-${o.id}`).h_full().flex_none()
       .when(!choisi, (el) => el.cursor_pointer())
       .on_click(() => {
@@ -59,11 +70,11 @@ export default class Onglets extends View {
           .when(choisi, (el) => el.font_semibold())
           .when(!choisi, (el) => el.hover((s) => s.text_color(t.muted)))
           .child(o.titre)
-          .when(n != null, (el) => el.child(
-            h_flex().h(18).min_w(18).px(5).justify_center().items_center().rounded(9)
-              .text_size(11).font_semibold()
-              .bg(vif ? t.accent : t.raised).text_color(vif ? t.accent_foreground : t.muted)
-              .child(String(n)),
+          .when(p !== null, (el) => el.child(
+            h_flex().items_center().gap(5).text_size(11).font_semibold()
+              .text_color(p.vif ? t.blocked : t.muted)
+              .child(led(t, p.etat))
+              .child(String(p.compte)),
           )),
       )
       // Le soulignement de l'onglet actif, posé sur la bordure du bas.

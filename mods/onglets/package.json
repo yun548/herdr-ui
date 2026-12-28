@@ -1,0 +1,10 @@
+{
+  "name": "herdr-ui-onglets-mod",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Mod Herdr : la barre d'onglets au-dessus d'un stack de la mise en page",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

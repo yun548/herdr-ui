@@ -86,7 +86,10 @@ test("lit la table des émojis", () => {
   assert.equal(g.rocket, "🚀");
   assert.equal(g.palm_tree, "🌴");
   assert.equal(glyphe(g, "rocket"), "🚀");
-  assert.equal(glyphe(g, "inconnu"), ":inconnu:");
+  assert.equal(glyphe(g, "inconnu"), "");
+  // Hors des packs : le jeu standard de Slack, teinte de peau ignorée.
+  assert.equal(glyphe(g, "spiral_calendar_pad"), "🗓️");
+  assert.equal(glyphe(g, "wave::skin-tone-3"), "👋");
 });
 
 test("les packs du jour : mix d'abord, ceux des autres jours absents", () => {

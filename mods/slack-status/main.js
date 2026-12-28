@@ -197,19 +197,34 @@ export default class SlackStatus extends View {
             .child(div().flex_1().min_w(0).truncate().text_color(t.foreground).tooltip(s.texte).child(s.texte))
         : div().flex_1().min_w(0).truncate().text_color(t.dim).child("Aucun statut");
 
-    return v_flex().size_full().min_h(0).px(6).pt(6).child(
-      v_flex().id("slack-carte").flex_1().min_h(0).px(14).py(9).gap(6).rounded(10).bg(t.raised)
-        .cursor_pointer().hover((st) => st.bg(t.hover))
-        .on_click(() => this.ouvreChoix())
-        .child(
-          h_flex().h(16).flex_none().items_center().gap(8)
-            .child(div().text_size(13).font_medium().text_color(t.foreground).child("Slack"))
-            .child(div().flex_1().min_w(0).truncate().text_size(11.5).text_color(t.dim).child(this.envoi ? "envoi…" : fin ?? ""))
-            .when(Boolean(s) && !this.envoi, (el) => el.child(this.bouton(t, "slack-effacer", "✕", "Effacer le statut", (cx) => this.pose(null, cx))))
-            .child(this.bouton(t, "slack-changer", "Changer", "Choisir un statut", () => this.ouvreChoix())),
-        )
-        .child(h_flex().h(18).flex_none().items_center().text_size(12.5).child(ligne)),
-    );
+    return v_flex().id("slack-carte").size_full().min_h(0).px(14).py(9).gap(6)
+      .child(
+        h_flex().h(20).flex_none().items_center().gap(8)
+          .child(
+            div().flex_none().px(5).rounded(2).border_1().border_color(t.muted)
+              .text_size(9.5).font_semibold().text_color(t.foreground).child("SLACK"),
+          )
+          .child(div().flex_1().h(1).bg(t.border))
+          .when(Boolean(this.envoi || fin), (el) =>
+            el.child(div().flex_none().text_size(11.5).text_color(t.dim).child(this.envoi ? "envoi…" : fin)),
+          )
+          .when(Boolean(s) && !this.envoi, (el) => el.child(this.bouton(t, "slack-effacer", "✕", "Effacer le statut", (cx) => this.pose(null, cx))))
+          .child(this.boiteChanger(t)),
+      )
+      .child(h_flex().h(18).flex_none().items_center().text_size(12.5).child(ligne));
+  }
+
+  /** « Changer » en bouton encadré. Le clic utilise son propre cx, jamais celui du render. */
+  boiteChanger(t) {
+    return div().id("slack-changer").flex_none().h(20).px(7).flex().items_center().rounded(3)
+      .border_1().border_color(t.input).text_size(11).font_medium().text_color(t.foreground)
+      .hover((s) => s.bg(t.hover)).cursor_pointer().tooltip("Choisir un statut")
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+      .on_click((_e, cx) => {
+        cx.stop_propagation();
+        this.ouvreChoix();
+      })
+      .child("Changer");
   }
 
   bouton(t, id, texte, aide, action) {

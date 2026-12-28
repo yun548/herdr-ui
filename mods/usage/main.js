@@ -12,6 +12,7 @@ import { v_flex, h_flex } from "gpui-base";
 import { appHome, checking, exec, layout, theme, window as win } from "herdr";
 
 import { bande } from "./src/usage.js";
+import { metre } from "./src/segments.js";
 
 /**
  * Le status line de chaque session réécrit le relevé toutes les 15 s
@@ -117,53 +118,54 @@ export default class Usage extends View {
     return v_flex()
       .size_full()
       .min_h(0)
-      .p(6)
-      .child(
-        v_flex()
-          .flex_1()
-          .min_h(0)
-          .px(14)
-          .py(13)
-          .rounded(10)
-          .bg(t.raised)
-          .child(this.entete(t, vue))
-          .child(this.tour(t, vue))
-          .children(vue.jauges.map((j, i) => this.jauge(j, t, i))),
-      );
+      .px(14)
+      .py(10)
+      .child(this.entete(t, vue))
+      .child(this.tour(t, vue))
+      .children(vue.jauges.map((j, i) => this.jauge(j, t, i)));
   }
 
-  /** « Usage », puis en gris l'âge du relevé — la place du « plus plan ». */
+  /** Une étiquette encadrée, un filet qui occupe le reste, puis le modèle. */
   entete(t, vue) {
-    const second = this.erreur && !this.releve ? "illisible" : vue.age ?? (this.chargement ? "…" : null);
+    const modele = vue.session?.modele ?? (vue.jauges.length === 0 ? "pas de relevé" : null);
     return h_flex()
       .h(16)
       .flex_none()
       .items_center()
       .gap(8)
-      .child(div().text_size(13).font_medium().text_color(t.foreground).child("Usage"))
-      .when(Boolean(second), (el) =>
-        el.child(div().min_w_0().truncate().text_size(11.5).text_color(t.dim).child(second)),
-      );
-  }
-
-  /** Le modèle du tour, puis ce qu'il a consommé. */
-  tour(t, vue) {
-    const session = vue.session;
-    return h_flex()
-      .h(15)
-      .mt(9)
-      .flex_none()
-      .items_center()
-      .gap(14)
-      .text_size(11.5)
       .child(
         div()
           .flex_none()
-          .text_color(t.dim)
-          .child(session?.modele ?? (vue.jauges.length === 0 ? "pas de relevé" : "—")),
+          .px(5)
+          .rounded(2)
+          .border_1()
+          .border_color(t.muted)
+          .text_size(9.5)
+          .font_semibold()
+          .text_color(t.foreground)
+          .child("USAGE"),
       )
-      .when(Boolean(session), (el) =>
-        el.child(div().min_w_0().truncate().text_color(t.muted).child(session.tokens)),
+      .child(div().flex_1().h(1).bg(t.border))
+      .when(Boolean(modele), (el) =>
+        el.child(div().flex_none().text_size(11.5).text_color(t.dim).child(modele)),
+      );
+  }
+
+  /** Ce que le tour a consommé, puis l'âge du relevé s'il a vieilli. */
+  tour(t, vue) {
+    const second = this.erreur && !this.releve ? "illisible" : vue.age ?? (this.chargement ? "…" : null);
+    return h_flex()
+      .h(15)
+      .mt(6)
+      .flex_none()
+      .items_center()
+      .gap(10)
+      .text_size(11.5)
+      .when(Boolean(vue.session), (el) =>
+        el.child(div().min_w_0().truncate().text_color(t.muted).child(vue.session.tokens)),
+      )
+      .when(Boolean(second), (el) =>
+        el.child(div().flex_none().text_color(t.dim).child(second)),
       );
   }
 
@@ -171,8 +173,8 @@ export default class Usage extends View {
   jauge(j, t, i) {
     return v_flex()
       .flex_none()
-      .mt(i === 0 ? 14 : 13)
-      .gap(5)
+      .mt(i === 0 ? 10 : 9)
+      .gap(4)
       .child(
         h_flex()
           .h(15)
@@ -193,18 +195,19 @@ export default class Usage extends View {
   }
 
   /**
-   * Pas de piste derrière : la maquette ne montre que le plein, posé sur le
-   * fond de la carte. Une fenêtre sans relevé ne montre donc aucune barre.
+   * Mètre segmenté : 20 cases de 6 px, allumées en accent (ou en « bloqué »
+   * dès 80 %), les autres sur le fond relevé. Sans relevé, tout est éteint.
    */
   barre(j, t, compacte) {
-    const rempli = j.utilise === null ? 0 : Math.max(0, Math.min(100, j.utilise));
-    return div()
+    const { cases, alerte } = metre(j.utilise);
+    const allume = alerte ? t.blocked : t.accent;
+    const eteint = t.raised ?? t.hover;
+    return h_flex()
       .w_full()
-      .h(4)
+      .h(6)
       .flex_none()
+      .gap(2)
       .when(compacte, (el) => el.tooltip(`${j.titre} — ${j.texte}`))
-      .when(rempli > 0, (el) =>
-        el.child(div().h_full().rounded_full().bg(t.accent).w(`${rempli}%`)),
-      );
+      .children(cases.map((on) => div().flex_1().h_full().rounded(1).bg(on ? allume : eteint)));
   }
 }
