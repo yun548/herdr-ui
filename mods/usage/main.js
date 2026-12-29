@@ -12,7 +12,7 @@ import { v_flex, h_flex } from "gpui-base";
 import { appHome, checking, exec, layout, theme, window as win } from "herdr";
 
 import { bande } from "./src/usage.js";
-import { metre } from "./src/segments.js";
+import { metre, voyant } from "./src/segments.js";
 
 /**
  * Le status line de chaque session réécrit le relevé toutes les 15 s
@@ -37,6 +37,12 @@ const MONO = "Fira Code";
 /** Le texte de l'interface en 500 (Medium) ; le petit texte gris en Fira Code se remet à 400. */
 const POIDS = 500;
 const graisse = (el) => div().size_full().flex().flex_col().font_weight(POIDS).child(el);
+
+/**
+ * Les voyants des onglets : vert, jaune, rouge. Aucun thème de Herdr n'a de
+ * jaune ; on prend celui de la palette du thème (Catppuccin) s'il n'en donne pas.
+ */
+const VOYANT = { bas: (t) => t.done, moyen: (t) => t.yellow ?? "#f9e2af", haut: (t) => t.blocked, vide: (t) => t.raised ?? t.hover };
 
 /** Chaque sévérité emprunte une couleur que tous les thèmes de Herdr ont. */
 const COULEUR = { normale: "accent", alerte: "working", critique: "blocked" };
@@ -186,6 +192,12 @@ export default class Usage extends View {
    */
   entete(t, vue) {
     const cc = this.onglet === "cc";
+    // Chaque onglet porte un voyant par fenêtre, lu même quand il n'est pas affiché.
+    const maintenant = new Date();
+    const vues = {
+      claude: cc ? bande(this.releve, maintenant, this.seuils) : vue,
+      cc: cc ? vue : bande(this.cc.releve, maintenant),
+    };
     const modele = cc
       ? this.cc.etat ?? (this.cc.erreur && !this.cc.releve ? "illisible" : vue.age ?? (this.cc.chargement ? "…" : vue.jauges.length === 0 ? "pas de relevé" : null))
       : vue.session?.modele ?? (vue.jauges.length === 0 ? "pas de relevé" : null);
@@ -208,13 +220,33 @@ export default class Usage extends View {
           .text_color(actif ? t.foreground : t.dim)
           .when(!actif, (el) => el.cursor_pointer().hover((s) => s.text_color(t.foreground))
             .on_click((_e, cx) => this.choisis(cle, cx)))
-          .when(cc && Boolean(this.cc.erreur) && cle === "cc", (el) => el.tooltip(this.cc.erreur))
-          .child(titre);
+          .flex()
+          .items_center()
+          .gap(5)
+          .tooltip(this.resume(cle, vues[cle]))
+          .child(titre)
+          .child(this.voyants(t, vues[cle]));
       }))
       .child(div().flex_1().h(1).bg(t.border))
       .when(Boolean(modele), (el) =>
         el.child(div().flex_none().text_size(11.5).text_color(t.dim).font_family(MONO).font_weight(400).child(modele)),
       );
+  }
+
+  /** Un petit carré par fenêtre, à la couleur de son usage. */
+  voyants(t, vue) {
+    return h_flex()
+      .flex_none()
+      .gap(2)
+      .children(vue.jauges.map((j) => div().size(6).rounded(1).bg(VOYANT[voyant(j.utilise)](t))));
+  }
+
+  /** L'infobulle d'un onglet : chaque fenêtre et son chiffre, ou ce qui manque. */
+  resume(cle, vue) {
+    if (cle === "cc" && this.cc.erreur) return this.cc.erreur;
+    if (cle === "cc" && this.cc.etat) return `Command Code : ${this.cc.etat}`;
+    if (vue.jauges.length === 0) return "pas de relevé";
+    return vue.jauges.map((j) => `${j.titre} : ${j.texte}`).join("\n");
   }
 
   /** Ce que le tour a consommé, puis l'âge du relevé s'il a vieilli. */

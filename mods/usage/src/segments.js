@@ -27,3 +27,18 @@ export function metre(pourcent) {
     alerte: typeof pourcent === "number" && pourcent >= SEUIL_ALERTE,
   };
 }
+
+/** En dessous (en %), une fenêtre est encore large : voyant vert. */
+export const SEUIL_MOYEN = 50;
+
+/**
+ * Le voyant d'une fenêtre, pour le coup d'œil des onglets : « bas » (vert),
+ * « moyen » (jaune) dès 50 %, « haut » (rouge) dès 80 % comme le mètre,
+ * « vide » sans relevé.
+ */
+export function voyant(pourcent) {
+  if (typeof pourcent !== "number" || !Number.isFinite(pourcent)) return "vide";
+  if (pourcent >= SEUIL_ALERTE) return "haut";
+  if (pourcent >= SEUIL_MOYEN) return "moyen";
+  return "bas";
+}

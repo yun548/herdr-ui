@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { casesAllumees, metre } from "../src/segments.js";
+import { casesAllumees, metre, voyant } from "../src/segments.js";
 
 test("casesAllumees : round(pct/5)", () => {
   assert.equal(casesAllumees(50), 10);
@@ -30,4 +30,15 @@ test("metre : 20 cases, alerte à partir de 80 %", () => {
   assert.equal(metre(80).alerte, true);
   assert.equal(metre(null).alerte, false);
   assert.deepEqual(metre(null).cases.filter(Boolean), []);
+});
+
+test("voyant : vert, jaune dès 50 %, rouge dès 80 %, vide sans relevé", () => {
+  assert.equal(voyant(0), "bas");
+  assert.equal(voyant(49.9), "bas");
+  assert.equal(voyant(50), "moyen");
+  assert.equal(voyant(79), "moyen");
+  assert.equal(voyant(80), "haut");
+  assert.equal(voyant(100), "haut");
+  assert.equal(voyant(null), "vide");
+  assert.equal(voyant(NaN), "vide");
 });
