@@ -58,9 +58,10 @@ function appIcon(program, size, t) {
     : image(program.icon).size(size).flex_none();
 }
 
-// L'état (led.js) : à gauche du nom, un spinner quand il travaille, une horloge
-// quand il attend une tâche de fond ; au bout de la ligne, l'étiquette « Needs you »
-// ou « Done ». Un agent inactif n'a pas de marque.
+// L'état (led.js) : un spinner quand il travaille, une horloge quand il attend une
+// tâche de fond, l'étiquette « Needs you » ou « Done ». À gauche du nom se tient
+// l'icône du programme ; l'état se lit au bout de la ligne. Un agent inactif n'a
+// pas de marque.
 const parle = status => status === "blocked" || status === "done";
 
 // Un agent inactif s'efface : son nom passe à 55 % du texte, pour que ceux qui
@@ -205,6 +206,10 @@ export class AgentList {
     const tree = indent > 0;
     const full = byPriority || a.pinned;
     const title = full ? a.space_name || label : detail ?? (/^\d+$/.test(label) ? a.program?.name || label : label);
+    // L'icône du programme (Claude, Hermes…) tient la case de gauche ; l'état part
+    // alors au bout de la ligne. Sans icône, le spinner garde la case.
+    const pic = appIcon(a.program, tree ? 18 : 15, t);
+    const end = pic || parle(a.status) ? marque(t, a.status) : null;
     const helperStatus = members.reduce((top, kid) => urgency(kid.status) > urgency(top) ? kid.status : top, null);
     // Sélection en contour (HR-808) : filet d'accent sur l'agent au premier
     // plan, filet discret au survol, plus d'aplat.
@@ -220,7 +225,7 @@ export class AgentList {
       })
       .on_click(() => run("pane.focus", { pane: a.pane }))
       .when(tree, el => el.child(treeLine(t, branch)))
-      .child(div().id(`agent-led-${a.address}`).flex_none().child(caseMarque(t, parle(a.status) ? null : a.status))
+      .child(div().id(`agent-led-${a.address}`).flex_none().child(pic ?? caseMarque(t, parle(a.status) ? null : a.status))
         .when(members.length > 0 && !forced, icon => icon.on_click(toggle)))
       .child(h_flex().flex_1().min_w(0).items_center().gap(5)
         .child(div().min_w(0).max_w(full && detail ? 112 : 200).truncate().when(tree, el => el.text_size(15.5)).text_color(a.status === "idle" && !a.focused ? idleInk(t) : t.foreground).child(title))
@@ -243,7 +248,7 @@ export class AgentList {
           })
           .child(svg(`mods/workspace-chrome/${a.pinned ? "pin-off" : "pin"}.svg`).size(13))))
       .when(this.hovered !== a.address, el => el.child(div().flex_none().text_size(11.5).text_color(t.dim).font_family(MONO).font_weight(400).child(duration)))
-      .when(parle(a.status), el => el.child(marque(t, a.status)));
+      .when(Boolean(end), el => el.child(end));
   }
 
   subRow(t, parent, { terminal: k, status, lines }, shown, listed, byPriority, indent = 0) {
