@@ -1,7 +1,6 @@
 /**
  * Bande Usage : où en sont mes limites, épinglée en bas de la colonne des
- * spaces. Deux onglets : Claude (Claude Code) et Go (OpenCode Go, le forfait
- * qu'Hermes utilise).
+ * spaces. Deux onglets : Claude (Claude Code) et Command Code.
  *
  * Ce fichier ne contient que l'hôte et l'affichage. Les règles (ce qu'une
  * jauge vaut, ce qu'elle dit, quand un relevé n'est plus croyable) vivent dans
@@ -22,12 +21,12 @@ import { metre } from "./src/segments.js";
  */
 const CADENCE_MS = 15_000;
 
-/** OpenCode Go se lit sur le réseau : une fois par minute suffit. */
-const CADENCE_GO_MS = 60_000;
+/** Command Code se lit sur le réseau : une fois par minute suffit. */
+const CADENCE_CC_MS = 60_000;
 
 const ONGLETS = [
   { cle: "claude", titre: "CLAUDE" },
-  { cle: "go", titre: "OPENCODE GO" },
+  { cle: "cc", titre: "COMMAND CODE" },
 ];
 
 /** En dessous, la colonne est repliée en rail : plus de place pour les mots. */
@@ -57,8 +56,8 @@ export default class Usage extends View {
     this.seuils = null;
     this.erreur = null;
     this.chargement = true;
-    this.go = { releve: null, erreur: null, chargement: true };
-    this.onglet = localStorage.getItem("usage.onglet") === "go" ? "go" : "claude";
+    this.cc = { releve: null, etat: null, erreur: null, chargement: true };
+    this.onglet = localStorage.getItem("usage.onglet") === "cc" ? "cc" : "claude";
 
     // `herdr-app check` exécute init pour de vrai : pas de minuterie ni de
     // processus fils sous vérification. On sème un relevé pour que la
@@ -84,35 +83,38 @@ export default class Usage extends View {
           },
         ],
       };
-      this.go = { releve: this.releve, erreur: null, chargement: false };
+      this.cc = { releve: this.releve, etat: null, erreur: null, chargement: false };
       return;
     }
 
     this.rafraichis(cx);
-    this.rafraichisGo(cx);
+    this.rafraichisCc(cx);
     cx.timer.every(CADENCE_MS, (cx) => {
       // Fenêtre cachée : rien à montrer, donc rien à relire.
       if (win()?.visible === false) return;
       this.rafraichis(cx);
     });
-    cx.timer.every(CADENCE_GO_MS, (cx) => {
+    cx.timer.every(CADENCE_CC_MS, (cx) => {
       if (win()?.visible === false) return;
-      this.rafraichisGo(cx);
+      this.rafraichisCc(cx);
     });
   }
 
-  rafraichisGo(cx) {
+  rafraichisCc(cx) {
     cx.spawn(async (cx) => {
       try {
-        const r = await exec("node", [`${appHome()}/mods/usage/opencode.mjs`], { timeout: 12_000 });
+        const r = await exec("node", [`${appHome()}/mods/usage/commandcode.mjs`], { timeout: 12_000 });
         if (r.code !== 0) throw new Error((r.stderr || "").trim() || `code ${r.code}`);
-        this.go.releve = JSON.parse(r.stdout).releve ?? this.go.releve;
-        this.go.erreur = null;
+        const { releve, etat } = JSON.parse(r.stdout);
+        // « pas connecté », « session expirée » : une réponse franche, on vide.
+        this.cc.releve = etat ? null : releve;
+        this.cc.etat = etat ?? null;
+        this.cc.erreur = null;
       } catch (e) {
-        // Comme pour Claude : on garde le dernier relevé connu.
-        this.go.erreur = String(e?.message ?? e);
+        // Un hoquet réseau : comme pour Claude, on garde le dernier relevé connu.
+        this.cc.erreur = String(e?.message ?? e);
       } finally {
-        this.go.chargement = false;
+        this.cc.chargement = false;
         cx.notify();
       }
     });
@@ -156,8 +158,8 @@ export default class Usage extends View {
     const t = theme();
     const largeur = trouve(layout(), "sidebar")?.size?.px ?? 268;
     const etroit = largeur < LARGEUR_REPLIEE;
-    const go = this.onglet === "go";
-    const vue = go ? bande(this.go.releve, new Date()) : bande(this.releve, new Date(), this.seuils);
+    const cc = this.onglet === "cc";
+    const vue = cc ? bande(this.cc.releve, new Date()) : bande(this.releve, new Date(), this.seuils);
 
     if (etroit) {
       return v_flex().size_full().min_h(0).px(6).py(8).gap(8)
@@ -172,19 +174,20 @@ export default class Usage extends View {
       .px(14)
       .py(10)
       .child(this.entete(t, vue))
-      // Go n'a pas de tour en cours : sa ligne laisse la place à la 3e jauge.
-      .when(!go, (el) => el.child(this.tour(t, vue)))
+      // Command Code n'a pas de tour en cours : sa ligne laisse la place à la 3e jauge.
+      .when(!cc, (el) => el.child(this.tour(t, vue)))
       .children(vue.jauges.map((j, i) => this.jauge(j, t, i)));
   }
 
   /**
    * Les deux onglets (l'actif encadré, l'autre en gris, cliquable), un filet
-   * qui occupe le reste, puis le modèle (Claude) ou l'âge du relevé (Go).
+   * qui occupe le reste, puis le modèle (Claude), ou l'âge du relevé et ce qui
+   * manque (Command Code).
    */
   entete(t, vue) {
-    const go = this.onglet === "go";
-    const modele = go
-      ? (this.go.erreur && !this.go.releve ? "illisible" : vue.age ?? (this.go.chargement ? "…" : vue.jauges.length === 0 ? "pas de relevé" : null))
+    const cc = this.onglet === "cc";
+    const modele = cc
+      ? this.cc.etat ?? (this.cc.erreur && !this.cc.releve ? "illisible" : vue.age ?? (this.cc.chargement ? "…" : vue.jauges.length === 0 ? "pas de relevé" : null))
       : vue.session?.modele ?? (vue.jauges.length === 0 ? "pas de relevé" : null);
     return h_flex()
       .h(16)
@@ -205,7 +208,7 @@ export default class Usage extends View {
           .text_color(actif ? t.foreground : t.dim)
           .when(!actif, (el) => el.cursor_pointer().hover((s) => s.text_color(t.foreground))
             .on_click((_e, cx) => this.choisis(cle, cx)))
-          .when(go && this.go.erreur && cle === "go", (el) => el.tooltip(this.go.erreur))
+          .when(cc && Boolean(this.cc.erreur) && cle === "cc", (el) => el.tooltip(this.cc.erreur))
           .child(titre);
       }))
       .child(div().flex_1().h(1).bg(t.border))

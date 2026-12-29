@@ -2,6 +2,6 @@
   "place": "none",
   "title": "Usage",
   "palette": [
-    { "title": "Usage Claude Code et OpenCode Go", "command": "mod.open", "args": { "name": "usage" }, "words": "claude opencode go hermes limite quota jauge session semaine" }
+    { "title": "Usage Claude Code et Command Code", "command": "mod.open", "args": { "name": "usage" }, "words": "claude command code cmd limite quota jauge session semaine" }
   ]
 }
