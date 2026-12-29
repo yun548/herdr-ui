@@ -208,7 +208,7 @@ export class AgentList {
     const title = full ? a.space_name || label : detail ?? (/^\d+$/.test(label) ? a.program?.name || label : label);
     // L'icône du programme (Claude, Hermes…) tient la case de gauche ; l'état part
     // alors au bout de la ligne. Sans icône, le spinner garde la case.
-    const pic = appIcon(a.program, tree ? 18 : 15, t);
+    const pic = appIcon(a.program, tree ? 14.5 : 12, t);
     const end = pic || parle(a.status) ? marque(t, a.status) : null;
     const helperStatus = members.reduce((top, kid) => urgency(kid.status) > urgency(top) ? kid.status : top, null);
     // Sélection en contour (HR-808) : filet d'accent sur l'agent au premier
@@ -252,7 +252,7 @@ export class AgentList {
   }
 
   subRow(t, parent, { terminal: k, status, lines }, shown, listed, byPriority, indent = 0) {
-    const pic = appIcon(k.program, indent > 0 ? 16 : 14, t);
+    const pic = appIcon(k.program, indent > 0 ? 13 : 11, t);
     return h_flex().id(`helper-${parent}-${k.address}`).h(indent > 0 ? 30 : 26).pl(28 + indent).pr(8).rounded(7).flex_none().items_center()
       .when(k.address === shown, el => el.bg(t.selected)).hover(s => s.bg(t.hover)).cursor_pointer()
       .on_click(() => run(listed.has(k.address) ? "pane.focus" : "terminal.peek", { terminal: k.address }))
