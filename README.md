@@ -2,7 +2,7 @@
 
 Des mods pour Herdr qui transforment la fenêtre en poste de
 pilotage pour Claude Code : spaces et agents dans une seule colonne, statut
-Slack, limites d'usage Claude, et à droite les pipelines GitLab, un onglet
+Slack, limites d'usage Claude et OpenCode Go, et à droite les pipelines GitLab, un onglet
 Slack pour traiter tes messages sans ouvrir Slack, un onglet Prod qui
 surveille les erreurs dans l'heure qui suit une mise en production, et un
 onglet Claukki pour les tickets bloqués.
@@ -11,7 +11,7 @@ onglet Claukki pour les tickets bloqués.
 | --- | --- |
 | `mods/sheet-tree` | Colonne de gauche : chaque space (attaché à son dossier) suivi de ses agents |
 | `mods/slack-status` | Carte « Slack » : ton statut du moment, et un sélecteur de statuts au participe présent, d'après les packs français de [switchboard](https://github.com/Henrixounez/switchboard) |
-| `mods/usage` | Bande « Usage » : fenêtre de 5 h et semaine Claude Code, le même chiffre que `/usage` |
+| `mods/usage` | Bande « Usage » en deux onglets : fenêtre de 5 h et semaine Claude Code (le même chiffre que `/usage`), puis 5 h, semaine et mois OpenCode Go (le forfait d'Hermes) |
 | `mod/` (pipelines) | Colonne de droite : les dernières pipelines GitLab de tes branches |
 | `mods/slack-inbox` | Onglet « Slack » à droite : DM et canaux privés qui attendent ta réponse, résumé des canaux publics (tech, dev, ou toi), réponses proposées par Claude et relues avant envoi |
 | `mods/prod` | Onglet « Prod » à droite : après une MEP, un verdict (pic, bugs probables, rien d'anormal), une ligne par service, les bugs probables à corriger et les erreurs attendues à faire taire (une session Claude chacun), lues dans Loki via Grafana |
@@ -212,6 +212,8 @@ Grafana et ton compte GitLab restent sur ta machine.
   « Droit manquant » : ajoute le droit nommé au jeton (étape 6), puis
   **Reinstall**.
 - La bande **Usage** affiche deux jauges après le premier message à Claude.
+  L'onglet **OpenCode Go** lit `opencode.ai/zen/go/v1/usage` une fois par minute,
+  avec `$OPENCODE_GO_API_KEY` ou, à défaut, la clé du `~/.hermes/.env`.
 - La colonne **Pipelines** liste tes branches.
 - L'onglet **Prod** montre la dernière MEP : verdict, services, bugs
   probables, erreurs attendues et connues (un clic déplie une erreur). Pendant

@@ -1,6 +1,7 @@
 /**
- * Bande Usage : où en sont mes limites Claude Code, épinglée en bas de la
- * colonne des spaces.
+ * Bande Usage : où en sont mes limites, épinglée en bas de la colonne des
+ * spaces. Deux onglets : Claude (Claude Code) et Go (OpenCode Go, le forfait
+ * qu'Hermes utilise).
  *
  * Ce fichier ne contient que l'hôte et l'affichage. Les règles (ce qu'une
  * jauge vaut, ce qu'elle dit, quand un relevé n'est plus croyable) vivent dans
@@ -20,6 +21,14 @@ import { metre } from "./src/segments.js";
  * affichages ne s'écartent jamais plus de quelques secondes.
  */
 const CADENCE_MS = 15_000;
+
+/** OpenCode Go se lit sur le réseau : une fois par minute suffit. */
+const CADENCE_GO_MS = 60_000;
+
+const ONGLETS = [
+  { cle: "claude", titre: "CLAUDE" },
+  { cle: "go", titre: "OPENCODE GO" },
+];
 
 /** En dessous, la colonne est repliée en rail : plus de place pour les mots. */
 const LARGEUR_REPLIEE = 160;
@@ -48,6 +57,8 @@ export default class Usage extends View {
     this.seuils = null;
     this.erreur = null;
     this.chargement = true;
+    this.go = { releve: null, erreur: null, chargement: true };
+    this.onglet = localStorage.getItem("usage.onglet") === "go" ? "go" : "claude";
 
     // `herdr-app check` exécute init pour de vrai : pas de minuterie ni de
     // processus fils sous vérification. On sème un relevé pour que la
@@ -73,15 +84,44 @@ export default class Usage extends View {
           },
         ],
       };
+      this.go = { releve: this.releve, erreur: null, chargement: false };
       return;
     }
 
     this.rafraichis(cx);
+    this.rafraichisGo(cx);
     cx.timer.every(CADENCE_MS, (cx) => {
       // Fenêtre cachée : rien à montrer, donc rien à relire.
       if (win()?.visible === false) return;
       this.rafraichis(cx);
     });
+    cx.timer.every(CADENCE_GO_MS, (cx) => {
+      if (win()?.visible === false) return;
+      this.rafraichisGo(cx);
+    });
+  }
+
+  rafraichisGo(cx) {
+    cx.spawn(async (cx) => {
+      try {
+        const r = await exec("node", [`${appHome()}/mods/usage/opencode.mjs`], { timeout: 12_000 });
+        if (r.code !== 0) throw new Error((r.stderr || "").trim() || `code ${r.code}`);
+        this.go.releve = JSON.parse(r.stdout).releve ?? this.go.releve;
+        this.go.erreur = null;
+      } catch (e) {
+        // Comme pour Claude : on garde le dernier relevé connu.
+        this.go.erreur = String(e?.message ?? e);
+      } finally {
+        this.go.chargement = false;
+        cx.notify();
+      }
+    });
+  }
+
+  choisis(onglet, cx) {
+    this.onglet = onglet;
+    localStorage.setItem("usage.onglet", onglet);
+    cx.notify();
   }
 
   rafraichis(cx) {
@@ -116,7 +156,8 @@ export default class Usage extends View {
     const t = theme();
     const largeur = trouve(layout(), "sidebar")?.size?.px ?? 268;
     const etroit = largeur < LARGEUR_REPLIEE;
-    const vue = bande(this.releve, new Date(), this.seuils);
+    const go = this.onglet === "go";
+    const vue = go ? bande(this.go.releve, new Date()) : bande(this.releve, new Date(), this.seuils);
 
     if (etroit) {
       return v_flex().size_full().min_h(0).px(6).py(8).gap(8)
@@ -131,30 +172,42 @@ export default class Usage extends View {
       .px(14)
       .py(10)
       .child(this.entete(t, vue))
-      .child(this.tour(t, vue))
+      // Go n'a pas de tour en cours : sa ligne laisse la place à la 3e jauge.
+      .when(!go, (el) => el.child(this.tour(t, vue)))
       .children(vue.jauges.map((j, i) => this.jauge(j, t, i)));
   }
 
-  /** Une étiquette encadrée, un filet qui occupe le reste, puis le modèle. */
+  /**
+   * Les deux onglets (l'actif encadré, l'autre en gris, cliquable), un filet
+   * qui occupe le reste, puis le modèle (Claude) ou l'âge du relevé (Go).
+   */
   entete(t, vue) {
-    const modele = vue.session?.modele ?? (vue.jauges.length === 0 ? "pas de relevé" : null);
+    const go = this.onglet === "go";
+    const modele = go
+      ? (this.go.erreur && !this.go.releve ? "illisible" : vue.age ?? (this.go.chargement ? "…" : vue.jauges.length === 0 ? "pas de relevé" : null))
+      : vue.session?.modele ?? (vue.jauges.length === 0 ? "pas de relevé" : null);
     return h_flex()
       .h(16)
       .flex_none()
       .items_center()
-      .gap(8)
-      .child(
-        div()
+      .gap(6)
+      .children(ONGLETS.map(({ cle, titre }) => {
+        const actif = cle === this.onglet;
+        return div()
+          .id(`usage-onglet-${cle}`)
           .flex_none()
           .px(5)
           .rounded(2)
           .border_1()
-          .border_color(t.muted)
+          .border_color(actif ? t.muted : "#00000000")
           .text_size(9.5)
           .font_semibold()
-          .text_color(t.foreground)
-          .child("USAGE"),
-      )
+          .text_color(actif ? t.foreground : t.dim)
+          .when(!actif, (el) => el.cursor_pointer().hover((s) => s.text_color(t.foreground))
+            .on_click((_e, cx) => this.choisis(cle, cx)))
+          .when(go && this.go.erreur && cle === "go", (el) => el.tooltip(this.go.erreur))
+          .child(titre);
+      }))
       .child(div().flex_1().h(1).bg(t.border))
       .when(Boolean(modele), (el) =>
         el.child(div().flex_none().text_size(11.5).text_color(t.dim).font_family(MONO).font_weight(400).child(modele)),
