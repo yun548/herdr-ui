@@ -1,0 +1,10 @@
+{
+  "name": "herdr-ui-ci-mod",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Mod Herdr : le panneau CI — l'état global des pipelines GitLab, avec Qarth pour les tests instables",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

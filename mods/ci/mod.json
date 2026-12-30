@@ -1,0 +1,7 @@
+{
+  "place": "none",
+  "title": "CI",
+  "palette": [
+    { "title": "CI : état global", "command": "layout.select", "args": { "stack": "principal", "child": "ci-body" }, "words": "ci pipelines master flaky tests instables qarth gitlab" }
+  ]
+}

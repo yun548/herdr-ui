@@ -1,0 +1,7 @@
+{
+  "place": "none",
+  "title": "Comptoir",
+  "palette": [
+    { "title": "Comptoir : demandes", "command": "layout.select", "args": { "stack": "principal", "child": "comptoir-body" }, "words": "comptoir demandes backlog notion support" }
+  ]
+}

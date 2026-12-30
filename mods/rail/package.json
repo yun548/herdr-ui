@@ -1,0 +1,10 @@
+{
+  "name": "herdr-ui-rail-mod",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Mod Herdr : le rail à gauche qui choisit le panneau principal (Agents, CI, Comptoir)",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

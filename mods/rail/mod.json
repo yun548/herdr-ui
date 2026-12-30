@@ -1,0 +1,9 @@
+{
+  "place": "none",
+  "title": "Rail",
+  "palette": [
+    { "title": "Panneau Agents", "command": "layout.select", "args": { "stack": "principal", "child": "agents" }, "words": "panneau principal agents terminaux rail" },
+    { "title": "Panneau CI", "command": "layout.select", "args": { "stack": "principal", "child": "ci-body" }, "words": "panneau principal ci pipelines rail" },
+    { "title": "Panneau Comptoir", "command": "layout.select", "args": { "stack": "principal", "child": "comptoir-body" }, "words": "panneau principal comptoir demandes notion rail" }
+  ]
+}

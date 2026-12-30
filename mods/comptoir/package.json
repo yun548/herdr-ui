@@ -1,0 +1,10 @@
+{
+  "name": "herdr-ui-comptoir-mod",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Mod Herdr : le panneau Comptoir — le tableau de bord des demandes du Comptoir des demandes (base Notion Backlog Comptoir)",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
