@@ -5,7 +5,9 @@ pilotage pour Claude Code : spaces et agents dans une seule colonne, statut
 Slack, limites d'usage Claude et Command Code, et à droite les pipelines GitLab, un onglet
 Slack pour traiter tes messages sans ouvrir Slack, un onglet Prod qui
 surveille les erreurs dans l'heure qui suit une mise en production, et un
-onglet Claukki pour les tickets bloqués.
+onglet Claukki pour les tickets bloqués. Un rail à gauche bascule la zone de
+travail entre Agents, l'état global de la CI, le Comptoir des demandes et
+l'environnement local (Tilt).
 
 | Mod | Ce qu'il fait |
 | --- | --- |
@@ -20,6 +22,10 @@ onglet Claukki pour les tickets bloqués.
 | `mods/depot` | Palette « Donner un fichier à Claude » |
 | `mods/barre-onglets` | La barre d'onglets du haut : un voyant d'état par onglet, son numéro ⌘1…9 dessous, un filet d'accent jusqu'à Files / Changes |
 | `mods/entete-pane` | L'en-tête de chaque pane : le programme dans une étiquette, pleine quand le pane a le focus, le nom du pane à côté |
+| `mods/rail` | Le rail de 44 px tout à gauche : Agents, CI, Comptoir, Tilt, chacun avec son voyant ; ⌘⌥1…4, et ⌘K qui ouvre « Activer… » dans Tilt |
+| `mods/ci` | Panneau « CI », façon [Qarth](https://gitlab.com/lokki-app/utils/qarth) : un verdict, taux de réussite, durée médiane d'une MR, les jobs qui cassent le plus, les derniers pipelines de master, les tests instables (Qarth), et « Corriger avec Claude » |
+| `mods/tilt` | Panneau « Tilt » : l'environnement local de LokkiApp (`tilt up`). Seulement ce qui tourne, avec sa mémoire, la base local/staging, les workspaces ; « Activer… » (⌘K) pour allumer une ressource, ses dépendances comprises ; les boutons du Tiltfile avec leurs champs ; lancer et arrêter Tilt ; « Corriger avec Claude » sur une ressource en échec |
+| `mods/comptoir` | Panneau « Comptoir » : les demandes du Backlog Comptoir (Notion), filtrables par personne affectée, triées par priorité puis ancienneté, les délais de prise en charge, et « Traiter avec Claude », une session dans le space LokkiApp |
 
 Le style s'inspire du layout [HR-808](https://github.com/evanhickman/herdr-layouts/tree/main/hr808)
 en gardant nos couleurs : dans la colonne, seuls les agents portent un état,
@@ -65,6 +71,10 @@ Grafana et ton compte GitLab restent sur ta machine.
    ln -sfn "$PWD/mods/onglets"      $M/onglets
    ln -sfn "$PWD/mods/barre-onglets" $M/barre-onglets
    ln -sfn "$PWD/mods/entete-pane"  $M/entete-pane
+   ln -sfn "$PWD/mods/rail"         $M/rail
+   ln -sfn "$PWD/mods/ci"           $M/ci
+   ln -sfn "$PWD/mods/comptoir"     $M/comptoir
+   ln -sfn "$PWD/mods/tilt"         $M/tilt
    ```
 
 3. **Installer la mise en page et le thème.** Les mises en page livrées
@@ -79,7 +89,16 @@ Grafana et ton compte GitLab restent sur ta machine.
 
    Pour repartir du `main` du jour plutôt que de la copie, clone-le et lance
    les scripts de `layout/` dans l'ordre : `ancrer-pipelines.py`,
-   `ancrer-usage.py`, `ancrer-slack.py`, `ancrer-onglets.py`, `ancrer-styles.py`.
+   `ancrer-usage.py`, `ancrer-slack.py`, `ancrer-onglets.py`, `ancrer-styles.py`,
+   `ancrer-panneaux.py`.
+
+   Raccourcis du rail, dans `~/.config/herdr-app/keys.json`, section
+   `"layout:pilotage"` : `cmd-alt-1` à `cmd-alt-4` →
+   `{"command": "layout.select", "args": {"stack": "principal", "child": …}}`
+   (`agents`, `ci-body`, `comptoir-body`, `tilt-body`), et
+   `"cmd-k": "rail.tilt-activer"` (« Activer… » du panneau Tilt). Le panneau
+   Tilt lit `~/.config/herdr-app/tilt.json` s'il existe :
+   `{ "depot": "~/Documents/LokkiApp", "port": 10350 }` (ces valeurs par défaut).
 
 4. **Brancher Claude Code** (état des agents et relevé d'usage).
 
@@ -192,7 +211,53 @@ Grafana et ton compte GitLab restent sur ta machine.
    `acteur` : l'email admin passé en `X-Claukki-Actor` (sans lui, Claude te le
    demande) ; `dashboard` : ajoute le lien vers la page du ticket.
 
-9. **Redémarrer Herdr** pour charger les mods :
+9. **Brancher le panneau CI.** Il lit les `projets` de `pipelines.json` avec
+   `glab` (le premier est le projet principal : son master donne le voyant du
+   rail). Rien d'autre n'est obligatoire. Pour les tests instables, ajoute
+   Qarth dans `~/.config/herdr-app/ci.json` et un jeton d'organisation Qarth
+   (`qt_…`, Settings › API tokens, réservé aux admins) dans le trousseau :
+
+   ```json
+   { "qarth": { "url": "https://qarth.exemple.com", "org": "mon-org" } }
+   ```
+
+   ```sh
+   security add-generic-password -U -a herdr -s herdr-qarth -w
+   ```
+
+10. **Brancher le Comptoir** (facultatif). Par OAuth d'abord (aucun droit
+    d'administrateur pour un jeton d'API) : sur
+    [notion.so/my-integrations](https://www.notion.so/my-integrations), crée une
+    intégration **publique** avec l'URL de redirection exacte
+    `http://localhost:8723/notion/callback` et les droits « lire le contenu »
+    et « lire les utilisateurs (avec email) ». Range son client ID et son
+    client secret dans le trousseau (chaque commande te demande la valeur) :
+
+    ```sh
+    security add-generic-password -U -a herdr -s herdr-notion-client-id -w
+    security add-generic-password -U -a herdr -s herdr-notion-client-secret -w
+    ```
+
+    Dans le panneau Comptoir, clique sur **Connecter Notion** (ou lance
+    `node mods/comptoir/releve.mjs connecter`), autorise dans le navigateur et
+    **coche la base « Backlog Comptoir »** : avec OAuth, Notion ne donne accès
+    qu'aux pages choisies. Le jeton se rafraîchit tout seul.
+
+    Sinon, avec une intégration **interne** (si tu as le droit de la créer) :
+    donne-lui la lecture du contenu et des utilisateurs, connecte-la à la base
+    (menu ••• › Connexions), puis range son jeton (le jeton OAuth, s'il existe,
+    passe en premier) :
+
+    ```sh
+    security add-generic-password -U -a herdr -s herdr-notion -w
+    ```
+
+    Dans `~/.config/herdr-app/comptoir.json`, tout est facultatif :
+    `"moi"` (ton email Notion, pour le filtre « Moi »), `"depot"` (le clone
+    où « Traiter avec Claude » ouvre sa session, `~/Documents/LokkiApp` par
+    défaut) et `"base"` (l'id d'une autre base).
+
+11. **Redémarrer Herdr** pour charger les mods :
 
    ```sh
    herdr-app do app.restart
@@ -249,7 +314,8 @@ redémarrage de Herdr charge le nouveau code d'un mod.
 - **Ne modifie jamais un mod livré** dans `~/.config/herdr-app/mods/` : le
   prochain démarrage l'écrase. Fais-en un mod à toi, lié comme à l'étape 2.
 - **Tests** : `npm test` dans `mods/usage`, `mods/slack-status`, `mods/slack-inbox`,
-  `mods/prod`, `mods/claukki`, `mods/depot`, `mods/sheet-tree` et `mod/`. `herdr-app check <dossier du mod>` charge un mod une fois et dit
+  `mods/prod`, `mods/claukki`, `mods/depot`, `mods/sheet-tree`, `mods/rail`,
+  `mods/ci`, `mods/comptoir`, `mods/tilt` et `mod/`. `herdr-app check <dossier du mod>` charge un mod une fois et dit
   ce qui ne va pas.
 - **Les statuts Slack** vivent dans `mods/slack-status/src/statuts.js` :
   les packs français de switchboard, recopiés et réécrits au participe

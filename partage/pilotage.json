@@ -209,326 +209,373 @@
   "type": "row",
   "children": [
     {
-      "id": "sidebar",
-      "type": "column",
-      "children": [
-        {
-          "id": "sidebar-top",
-          "type": "block",
-          "content": {
-            "mod": "sheet-tree",
-            "props": {
-              "part": "top"
-            }
-          },
-          "size": {
-            "px": 46
-          },
-          "window_drag": true
-        },
-        {
-          "id": "sidebar-lists",
-          "type": "column",
-          "children": [
-            {
-              "id": "tree",
-              "type": "block",
-              "size": {
-                "weight": 1
-              },
-              "min": 90,
-              "content": {
-                "mod": "sheet-tree",
-                "props": {
-                  "part": "tree"
-                }
-              }
-            },
-            {
-              "id": "slack",
-              "type": "block",
-              "size": {
-                "px": 70
-              },
-              "min": 70,
-              "max": 70,
-              "content": {
-                "mod": "slack-status"
-              }
-            },
-            {
-              "id": "usage",
-              "type": "block",
-              "size": {
-                "px": 154
-              },
-              "min": 154,
-              "max": 154,
-              "content": {
-                "mod": "usage"
-              }
-            }
-          ],
-          "resizable": false
-        },
-        {
-          "id": "sidebar-footer",
-          "type": "block",
-          "content": {
-            "mod": "sheet-tree",
-            "props": {
-              "part": "foot"
-            }
-          },
-          "size": {
-            "px": 32
-          }
-        }
-      ],
+      "id": "rail",
+      "type": "block",
       "size": {
-        "px": 268
+        "px": 44
       },
       "min": 44,
-      "max": 480,
-      "resizable": false,
-      "background": "chrome"
+      "max": 44,
+      "content": {
+        "mod": "rail"
+      },
+      "window_drag": true
     },
     {
-      "id": "work",
-      "type": "column",
+      "id": "principal",
+      "type": "stack",
+      "active": "agents",
       "children": [
         {
-          "id": "tabs",
-          "type": "block",
-          "content": {
-            "mod": "barre-onglets"
-          },
-          "size": {
-            "px": 46
-          },
-          "window_drag": true
-        },
-        {
-          "id": "work-body",
+          "id": "agents",
           "type": "row",
           "children": [
             {
-              "id": "sheet-left-margin",
-              "type": "row",
-              "children": [],
-              "size": {
-                "px": 8
-              },
-              "hidden": true
-            },
-            {
-              "id": "sheet",
-              "type": "row",
+              "id": "sidebar",
+              "type": "column",
               "children": [
                 {
-                  "id": "main",
+                  "id": "sidebar-top",
                   "type": "block",
                   "content": {
-                    "tab": "active",
-                    "pane": {
-                      "header": {
-                        "content": {
-                          "mod": "entete-pane"
-                        },
-                        "height": 32,
-                        "program_background": true
-                      },
-                      "background": "background",
-                      "border": {
-                        "width": 1,
-                        "color": "border"
-                      },
-                      "focus": {
-                        "width": 1,
-                        "color": "accent"
-                      },
-                      "focus_lone": false,
-                      "veil": 0.15000000596046448,
-                      "gap": 6,
-                      "lone": true,
-                      "radius": 6
+                    "mod": "sheet-tree",
+                    "props": {
+                      "part": "top"
                     }
-                  }
+                  },
+                  "size": {
+                    "px": 46
+                  },
+                  "window_drag": true
                 },
                 {
-                  "id": "panel",
+                  "id": "sidebar-lists",
                   "type": "column",
                   "children": [
                     {
-                      "id": "panel-body",
-                      "type": "stack",
-                      "children": [
-                        {
-                          "id": "files",
-                          "type": "block",
-                          "content": {
-                            "mod": "files",
-                            "props": {
-                              "bare": true
-                            }
-                          }
-                        },
-                        {
-                          "id": "changes",
-                          "type": "block",
-                          "content": {
-                            "mod": "changes",
-                            "props": {
-                              "bare": true
-                            }
-                          }
-                        }
-                      ],
-                      "active": "files"
-                    }
-                  ],
-                  "size": {
-                    "px": 368
-                  },
-                  "min": 280,
-                  "max": 900,
-                  "hidden": true,
-                  "padding": 0,
-                  "background": "background",
-                  "radius": 6,
-                  "border": {
-                    "width": 1,
-                    "color": "border"
-                  }
-                },
-                {
-                  "id": "pipelines",
-                  "type": "column",
-                  "size": {
-                    "px": 300
-                  },
-                  "min": 220,
-                  "max": 520,
-                  "children": [
-                    {
-                      "id": "droite-onglets",
+                      "id": "tree",
                       "type": "block",
                       "size": {
-                        "px": 42
+                        "weight": 1
                       },
-                      "min": 42,
-                      "max": 42,
+                      "min": 90,
                       "content": {
-                        "mod": "onglets",
+                        "mod": "sheet-tree",
                         "props": {
-                          "stack": "droite-corps",
-                          "onglets": [
-                            {
-                              "id": "pipelines-body",
-                              "titre": "Pipelines",
-                              "compte": "pipelines.compte",
-                              "etat": "pipelines.etat"
-                            },
-                            {
-                              "id": "slack-body",
-                              "titre": "Slack",
-                              "compte": "slack-inbox.compte",
-                              "vif": true
-                            },
-                            {
-                              "id": "prod-body",
-                              "titre": "Prod",
-                              "compte": "prod.compte",
-                              "vif": true
-                            },
-                            {
-                              "id": "claukki-body",
-                              "titre": "Claukki",
-                              "compte": "claukki.compte",
-                              "vif": true
-                            }
-                          ]
+                          "part": "tree"
                         }
                       }
                     },
                     {
-                      "id": "droite-corps",
-                      "type": "stack",
-                      "active": "pipelines-body",
+                      "id": "slack",
+                      "type": "block",
                       "size": {
-                        "weight": 1
+                        "px": 70
                       },
-                      "children": [
-                        {
-                          "id": "pipelines-body",
-                          "type": "block",
-                          "content": {
-                            "mod": "pipelines"
-                          }
-                        },
-                        {
-                          "id": "slack-body",
-                          "type": "block",
-                          "content": {
-                            "mod": "slack-inbox"
-                          }
-                        },
-                        {
-                          "id": "prod-body",
-                          "type": "block",
-                          "content": {
-                            "mod": "prod"
-                          }
-                        },
-                        {
-                          "id": "claukki-body",
-                          "type": "block",
-                          "content": {
-                            "mod": "claukki"
-                          }
-                        }
-                      ]
+                      "min": 70,
+                      "max": 70,
+                      "content": {
+                        "mod": "slack-status"
+                      }
+                    },
+                    {
+                      "id": "usage",
+                      "type": "block",
+                      "size": {
+                        "px": 154
+                      },
+                      "min": 154,
+                      "max": 154,
+                      "content": {
+                        "mod": "usage"
+                      }
                     }
                   ],
-                  "padding": 0,
-                  "background": "background",
-                  "radius": 6,
-                  "border": {
-                    "width": 1,
-                    "color": "border"
+                  "resizable": false
+                },
+                {
+                  "id": "sidebar-footer",
+                  "type": "block",
+                  "content": {
+                    "mod": "sheet-tree",
+                    "props": {
+                      "part": "foot"
+                    }
+                  },
+                  "size": {
+                    "px": 32
                   }
                 }
               ],
-              "gap": 6
+              "size": {
+                "px": 268
+              },
+              "min": 44,
+              "max": 480,
+              "resizable": false,
+              "background": "chrome"
             },
             {
-              "id": "sheet-right-margin",
-              "type": "row",
-              "children": [],
-              "size": {
-                "px": 8
-              },
-              "hidden": true
+              "id": "work",
+              "type": "column",
+              "children": [
+                {
+                  "id": "tabs",
+                  "type": "block",
+                  "content": {
+                    "mod": "barre-onglets"
+                  },
+                  "size": {
+                    "px": 46
+                  },
+                  "window_drag": true
+                },
+                {
+                  "id": "work-body",
+                  "type": "row",
+                  "children": [
+                    {
+                      "id": "sheet-left-margin",
+                      "type": "row",
+                      "children": [],
+                      "size": {
+                        "px": 8
+                      },
+                      "hidden": true
+                    },
+                    {
+                      "id": "sheet",
+                      "type": "row",
+                      "children": [
+                        {
+                          "id": "main",
+                          "type": "block",
+                          "content": {
+                            "tab": "active",
+                            "pane": {
+                              "header": {
+                                "content": {
+                                  "mod": "entete-pane"
+                                },
+                                "height": 32,
+                                "program_background": true
+                              },
+                              "background": "background",
+                              "border": {
+                                "width": 1,
+                                "color": "border"
+                              },
+                              "focus": {
+                                "width": 1,
+                                "color": "accent"
+                              },
+                              "focus_lone": false,
+                              "veil": 0.15000000596046448,
+                              "gap": 6,
+                              "lone": true,
+                              "radius": 6
+                            }
+                          }
+                        },
+                        {
+                          "id": "panel",
+                          "type": "column",
+                          "children": [
+                            {
+                              "id": "panel-body",
+                              "type": "stack",
+                              "children": [
+                                {
+                                  "id": "files",
+                                  "type": "block",
+                                  "content": {
+                                    "mod": "files",
+                                    "props": {
+                                      "bare": true
+                                    }
+                                  }
+                                },
+                                {
+                                  "id": "changes",
+                                  "type": "block",
+                                  "content": {
+                                    "mod": "changes",
+                                    "props": {
+                                      "bare": true
+                                    }
+                                  }
+                                }
+                              ],
+                              "active": "files"
+                            }
+                          ],
+                          "size": {
+                            "px": 368
+                          },
+                          "min": 280,
+                          "max": 900,
+                          "hidden": true,
+                          "padding": 0,
+                          "background": "background",
+                          "radius": 6,
+                          "border": {
+                            "width": 1,
+                            "color": "border"
+                          }
+                        },
+                        {
+                          "id": "pipelines",
+                          "type": "column",
+                          "size": {
+                            "px": 300
+                          },
+                          "min": 220,
+                          "max": 520,
+                          "children": [
+                            {
+                              "id": "droite-onglets",
+                              "type": "block",
+                              "size": {
+                                "px": 42
+                              },
+                              "min": 42,
+                              "max": 42,
+                              "content": {
+                                "mod": "onglets",
+                                "props": {
+                                  "stack": "droite-corps",
+                                  "onglets": [
+                                    {
+                                      "id": "pipelines-body",
+                                      "titre": "Pipelines",
+                                      "compte": "pipelines.compte",
+                                      "etat": "pipelines.etat"
+                                    },
+                                    {
+                                      "id": "slack-body",
+                                      "titre": "Slack",
+                                      "compte": "slack-inbox.compte",
+                                      "vif": true
+                                    },
+                                    {
+                                      "id": "prod-body",
+                                      "titre": "Prod",
+                                      "compte": "prod.compte",
+                                      "vif": true
+                                    },
+                                    {
+                                      "id": "claukki-body",
+                                      "titre": "Claukki",
+                                      "compte": "claukki.compte",
+                                      "vif": true
+                                    }
+                                  ]
+                                }
+                              }
+                            },
+                            {
+                              "id": "droite-corps",
+                              "type": "stack",
+                              "active": "pipelines-body",
+                              "size": {
+                                "weight": 1
+                              },
+                              "children": [
+                                {
+                                  "id": "pipelines-body",
+                                  "type": "block",
+                                  "content": {
+                                    "mod": "pipelines"
+                                  }
+                                },
+                                {
+                                  "id": "slack-body",
+                                  "type": "block",
+                                  "content": {
+                                    "mod": "slack-inbox"
+                                  }
+                                },
+                                {
+                                  "id": "prod-body",
+                                  "type": "block",
+                                  "content": {
+                                    "mod": "prod"
+                                  }
+                                },
+                                {
+                                  "id": "claukki-body",
+                                  "type": "block",
+                                  "content": {
+                                    "mod": "claukki"
+                                  }
+                                }
+                              ]
+                            }
+                          ],
+                          "padding": 0,
+                          "background": "background",
+                          "radius": 6,
+                          "border": {
+                            "width": 1,
+                            "color": "border"
+                          }
+                        }
+                      ],
+                      "gap": 6
+                    },
+                    {
+                      "id": "sheet-right-margin",
+                      "type": "row",
+                      "children": [],
+                      "size": {
+                        "px": 8
+                      },
+                      "hidden": true
+                    }
+                  ],
+                  "resizable": false,
+                  "padding": [
+                    6,
+                    6
+                  ]
+                },
+                {
+                  "id": "work-bottom",
+                  "type": "row",
+                  "children": [],
+                  "size": {
+                    "px": 8
+                  },
+                  "hidden": true
+                }
+              ],
+              "resizable": false,
+              "background": "chrome"
             }
-          ],
-          "resizable": false,
-          "padding": [
-            6,
-            6
           ]
         },
         {
-          "id": "work-bottom",
-          "type": "row",
-          "children": [],
-          "size": {
-            "px": 8
-          },
-          "hidden": true
+          "id": "ci-body",
+          "type": "block",
+          "content": {
+            "mod": "ci"
+          }
+        },
+        {
+          "id": "comptoir-body",
+          "type": "block",
+          "content": {
+            "mod": "comptoir"
+          }
+        },
+        {
+          "id": "tilt-body",
+          "type": "block",
+          "content": {
+            "mod": "tilt"
+          }
         }
-      ],
-      "resizable": false,
-      "background": "chrome"
+      ]
     }
   ],
   "background": "canvas",

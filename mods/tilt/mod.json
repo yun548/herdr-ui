@@ -1,0 +1,8 @@
+{
+  "place": "none",
+  "title": "Tilt",
+  "palette": [
+    { "title": "Tilt : environnement local", "command": "layout.select", "args": { "stack": "principal", "child": "tilt-body" }, "words": "tilt local dev environnement ressources mémoire lokkiapp" },
+    { "title": "Tilt : activer une ressource", "command": "rail.tilt-activer", "words": "tilt activer allumer ressource enable" }
+  ]
+}
