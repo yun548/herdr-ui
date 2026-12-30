@@ -7,14 +7,17 @@
  * Documents partagés (TCC), alors que Herdr, lui, l'a. Herdr fait donc le
  * passe-plat, sans rien déplacer.
  *
+ * « Envoyer » colle ensuite les chemins des copies dans la session qui avait le
+ * focus à l'ouverture (hc send : coller puis Entrée), et lui rend le focus.
+ *
  * Ouvert par `mod.open depot`, en dialogue. Les règles vivent dans src/.
  */
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { checking, closeOverlay, exec, home, pickFiles, props, theme } from "herdr";
+import { agents, checking, closeOverlay, exec, focused, hc, home, pickFiles, props, run, theme } from "herdr";
 
-import { depotDe } from "./src/depot.js";
+import { cibleDe, depotDe, messageDe } from "./src/depot.js";
 
 /** Lisible par Claude Code, et assez évident pour s'y retrouver à la main. */
 /** Le petit texte gris (âges, compteurs, détails) : Fira Code, livrée dans mods/sheet-tree/fonts/. */
@@ -30,6 +33,9 @@ export default class Depot extends View {
     this.deposes = [];
     this.erreur = null;
     this.enCours = false;
+    this.envoi = false;
+    // La session à qui envoyer, lue avant que l'explorateur ne prenne la main.
+    this.cible = checking() ? null : cibleDe(focused(), agents());
 
     // `herdr-app check` exécute init pour de vrai : pas d'explorateur ouvert
     // au nez de qui vérifie le mod.
@@ -71,6 +77,29 @@ export default class Depot extends View {
     });
   }
 
+  envoie(cx) {
+    if (this.envoi || this.enCours || this.deposes.length === 0 || !this.cible) return;
+    this.envoi = true;
+    this.erreur = null;
+    cx.notify();
+
+    const { terminal } = this.cible;
+    const texte = messageDe(this.deposes.map((d) => d.chemin));
+
+    cx.spawn(async (cx) => {
+      try {
+        const r = await hc(["send", terminal, texte]);
+        if (r.code !== 0) throw new Error((r.stderr || r.stdout || "").trim() || `hc send : code ${r.code}`);
+        run("pane.focus", { terminal });
+        this.ferme();
+      } catch (e) {
+        this.erreur = String(e?.message ?? e);
+        this.envoi = false;
+        cx.notify();
+      }
+    });
+  }
+
   async lance(programme, args) {
     const r = await exec(programme, args, { timeout: 30_000 });
     if (r.code !== 0) {
@@ -86,6 +115,9 @@ export default class Depot extends View {
   touche(e, cx) {
     if (e.key === "escape") {
       this.ferme();
+      cx.stop_propagation();
+    } else if (e.key === "enter") {
+      this.envoie(cx);
       cx.stop_propagation();
     }
   }
@@ -118,9 +150,9 @@ export default class Depot extends View {
   }
 
   corps(t) {
-    if (this.erreur) {
-      return div().text_size(12.5).text_color(t.blocked).child(this.erreur);
-    }
+    const erreur = this.erreur && div().text_size(12.5).text_color(t.blocked).child(this.erreur);
+    // Une erreur d'envoi ne doit pas cacher ce qui est déjà déposé.
+    if (erreur && this.deposes.length === 0) return erreur;
 
     if (this.enCours) {
       return h_flex()
@@ -139,6 +171,7 @@ export default class Depot extends View {
 
     return v_flex()
       .gap(4)
+      .when(!!erreur, (el) => el.child(erreur))
       .children(
         this.deposes.map((d) =>
           h_flex()
@@ -153,7 +186,7 @@ export default class Depot extends View {
   }
 
   boutons(t) {
-    const bouton = (id, texte, action, premier) =>
+    const bouton = (id, texte, action, premier, actif = true) =>
       div()
         .id(id)
         .px(12)
@@ -165,16 +198,32 @@ export default class Depot extends View {
         .border_color(t.input)
         .text_size(12.5)
         .text_color(premier ? t.foreground : t.muted)
-        .cursor_pointer()
         .when(premier, (el) => el.bg(t.raised))
-        .hover((s) => s.bg(t.hover).text_color(t.foreground))
-        .on_click(action)
+        .when(actif, (el) => el.cursor_pointer().hover((s) => s.bg(t.hover).text_color(t.foreground)).on_click(action))
+        .when(!actif, (el) => el.opacity(0.5))
         .child(texte);
+
+    // Une fois un fichier déposé, l'action principale devient « Envoyer ».
+    const pret = this.deposes.length > 0;
+    let envoi = null;
+    if (pret && this.cible) {
+      envoi = bouton(
+        "depot-envoyer",
+        this.envoi ? "Envoi…" : `Envoyer à ${this.cible.nom}`,
+        (_e, cx) => this.envoie(cx),
+        true,
+        !this.envoi && !this.enCours,
+      );
+    } else if (pret) {
+      envoi = div().text_size(12.5).font_family(MONO).font_weight(400).text_color(t.dim).child("Aucune session au premier plan");
+    }
 
     return h_flex()
       .gap(8)
       .justify_end()
-      .child(bouton("depot-encore", "Choisir un fichier…", (_e, cx) => this.choisis(cx), true))
-      .child(bouton("depot-fermer", "Fermer", () => this.ferme(), false));
+      .items_center()
+      .child(bouton("depot-fermer", "Fermer", () => this.ferme(), false))
+      .child(bouton("depot-encore", pret ? "Ajouter un fichier…" : "Choisir un fichier…", (_e, cx) => this.choisis(cx), !pret))
+      .when(!!envoi, (el) => el.child(envoi));
   }
 }

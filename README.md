@@ -19,7 +19,7 @@ l'environnement local (Tilt).
 | `mods/prod` | Onglet « Prod » à droite : après une MEP, un verdict (pic, bugs probables, rien d'anormal), une ligne par service, les bugs probables à corriger et les erreurs attendues à faire taire (une session Claude chacun), lues dans Loki via Grafana |
 | `mods/claukki` | Onglet « Claukki » à droite : les tickets Claukki bloqués et « Débloquer avec Claude », une session dans claukki-dashboard qui suit le skill `claukki-tickets-bloques` |
 | `mods/onglets` | La barre d'onglets Pipelines / Slack / Prod / Claukki au-dessus de la colonne de droite |
-| `mods/depot` | Palette « Donner un fichier à Claude » |
+| `mods/depot` | Palette « Donner un fichier à Claude » : copie le fichier choisi dans `~/Documents/depot-claude`, puis « Envoyer » (ou Entrée) colle son chemin dans la session qui avait le focus |
 | `mods/barre-onglets` | La barre d'onglets du haut : un voyant d'état par onglet, son numéro ⌘1…9 dessous, un filet d'accent jusqu'à Files / Changes |
 | `mods/entete-pane` | L'en-tête de chaque pane : le programme dans une étiquette, pleine quand le pane a le focus, le nom du pane à côté |
 | `mods/rail` | Le rail de 44 px tout à gauche : Agents, CI, Comptoir, Tilt, chacun avec son voyant ; ⌘⌥1…4, et ⌘K qui ouvre « Activer… » dans Tilt |
