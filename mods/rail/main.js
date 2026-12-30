@@ -8,7 +8,9 @@
  * Badges : `shared("ci.etat")` et `shared("tilt.etat")` (LED), `shared("comptoir.compte")` (pastille
  * corail, masquée à 0), et la LED de l'agent le plus urgent pour Agents.
  * ⌘K (`rail.tilt-activer`) montre le panneau Tilt et y ouvre « Activer… ».
- * La logique pure est dans src/rail.js.
+ * Au lancement, le rail montre une fois chaque panneau et onglet caché pour que
+ * son mod démarre et lise ses données (voir src/eveil.js).
+ * La logique pure est dans src/rail.js et src/eveil.js.
  */
 
 import { View, div, svg } from "gpui-kit";
@@ -16,6 +18,7 @@ import { v_flex } from "gpui-base";
 import { agents, checking, layout, nextCommand, run, setShared, shared, theme } from "herdr";
 
 import { PANNEAUX, STACK, badge, panneauActif } from "./src/rail.js";
+import { planEveil } from "./src/eveil.js";
 
 /** Le petit texte gris : Fira Code, livrée dans mods/sheet-tree/fonts/. */
 const MONO = "Fira Code";
@@ -25,6 +28,8 @@ const graisse = (el) => div().size_full().flex().flex_col().font_weight(POIDS).c
 const HAUT_PX = 46;
 const BOUTON_PX = 32;
 const ECART_PX = 8;
+/** Le temps de laisser chaque panneau se dessiner (et lancer son mod) avant de passer au suivant. */
+const PAS_EVEIL_MS = 400;
 
 /** La LED partagée par les mods (même code partout) : douille de 12 px et un repère par état. */
 function led(t, etat) {
@@ -43,6 +48,7 @@ export default class Rail extends View {
     // Tout se lit dans layout(), shared() et agents() ; seul ⌘K demande une écoute.
     this.exemple = checking();
     if (this.exemple) return;
+    this.eveille(cx);
     // ⌘K (keys.json, `rail.tilt-activer`) : le rail est toujours affiché, le panneau Tilt pas
     // forcément ; on le montre et on lui demande d'ouvrir « Activer… » (`tilt.palette`).
     cx.spawn(async () => {
@@ -51,6 +57,20 @@ export default class Rail extends View {
         run("layout.select", { stack: STACK, child: "tilt-body" });
         setShared("tilt.palette", Date.now());
       }
+    });
+  }
+
+  /**
+   * Une fois par lancement de Herdr : montre chaque enfant caché des stacks
+   * (panneaux du rail, onglets de droite) puis remet chaque stack comme il
+   * était. Le drapeau vit sur globalThis pour qu'enregistrer ce fichier, qui
+   * recharge le rail, ne refasse pas défiler des panneaux déjà lancés.
+   */
+  eveille(cx) {
+    if (globalThis.__herdrUiEveilFait) return;
+    globalThis.__herdrUiEveilFait = true;
+    planEveil(layout()).forEach((pas, i) => {
+      cx.timer.after((i + 1) * PAS_EVEIL_MS, () => run("layout.select", pas));
     });
   }
 
