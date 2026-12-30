@@ -74,6 +74,9 @@ registerHooks({
           export const appHome = () => "/faux";
           export const checking = () => true;
           export const exec = async (cmd, args) => { globalThis.__faux.executions.push([cmd, ...args]); return { code: 0, stdout: "{}" }; };
+          export const knownAgents = async () => [{ key: "claude", installed: true, run: ["claude"] }];
+          export const run = (nom, args) => { globalThis.__faux.executions.push(["run", nom, args]); return null; };
+          export const spaces = () => [];
           export const layout = () => ({ id: "root", children: [{ id: "pipelines", size: { px: 300 } }] });
           export const notify = () => "";
           export const setShared = () => null;

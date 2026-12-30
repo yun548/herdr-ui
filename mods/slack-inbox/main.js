@@ -11,7 +11,7 @@
 
 import { View, div } from "gpui-kit";
 import { h_flex, v_flex, InputState, Input } from "gpui-base";
-import { appHome, checking, exec, layout, notify, setShared, theme, window as win } from "herdr";
+import { appHome, checking, exec, knownAgents, layout, notify, run, setShared, spaces, theme, window as win } from "herdr";
 
 import { quand, tronque } from "./src/boite.js";
 import { modeBrouillon, nomAffiche, textePied, voyantConversation } from "./src/etat.js";
@@ -33,7 +33,12 @@ const CADENCE_RESUME_MS = 5 * 60_000;
 /** Les genres qui font sonner une notification quand un nouveau message arrive. */
 const NOTIFIER = new Set(["dm", "groupe"]);
 
-/** En dessous, « Proposer une réponse » ne tient plus avec les icônes : on écrit « Proposer ». */
+/** Le glyphe d'une action, selon son genre (src/boite.js → GENRES_ACTION). */
+const GLYPHES = { code: "{ }", ticket: "▤", comptoir: "⚑", recherche: "◎" };
+/** L'espace des agents lancés hors d'un dépôt (ticket, comptoir, recherche) : un seul, réutilisé. */
+const ESPACE_SLACK = "Slack";
+
+/** En dessous, « Proposer une suite » ne tient plus avec les icônes : on écrit « Proposer ». */
 const LARGEUR_ETROITE = 330;
 
 function trouve(noeud, id) {
@@ -109,6 +114,25 @@ function couleur(t, cle) {
   return palette[h % palette.length];
 }
 
+/**
+ * Lance un agent Claude Code sur la tâche d'une action : un onglet dans
+ * l'espace de son dossier s'il existe (ou dans l'espace « Slack » hors dépôt),
+ * sinon un nouvel espace.
+ */
+async function lanceAgent(action) {
+  const installes = (await knownAgents()).filter((a) => a.installed);
+  const agent = installes.find((a) => a.key === "claude") ?? installes[0];
+  if (!agent) throw new Error("Aucun agent installé");
+  const lancement = { folder: action.dossier, argv: agent.run, task: action.tache };
+  const ici = spaces().filter((s) => !s.machine);
+  const nom = action.depot ? action.depot.toLowerCase() : ESPACE_SLACK.toLowerCase();
+  const espace =
+    (action.depot && ici.find((s) => s.folder?.replace(/\/+$/, "") === action.dossier)) ??
+    ici.find((s) => s.named && s.name.toLowerCase() === nom);
+  if (espace) run("tab.new", { space: espace.id, ...lancement });
+  else run("space.new", action.depot ? lancement : { name: ESPACE_SLACK, ...lancement });
+}
+
 export default class SlackInbox extends View {
   init(_props, cx) {
     this.moi = null;
@@ -128,6 +152,8 @@ export default class SlackInbox extends View {
     this.erreurReponse = null;
     /** Le dernier brouillon de Claude dans le champ : s'il est retouché, la retouche est retenue. */
     this.propose = null;
+    /** Ce que Claude propose pour la conversation ouverte : { lecture, reactions, reponses, message, actions, cible }. */
+    this.propositions = null;
     this.input = InputState.new({ placeholder: "Ta réponse…" });
     this.input.on("submit", (_e, cx) => this.envoie(cx));
 
@@ -158,6 +184,14 @@ export default class SlackInbox extends View {
       this.resume = { at: Date.now(), sujets: [{ canal: "#dev", resume: "Migration prévue jeudi", moi: true }] };
       this.ouverte = "D1";
       this.propose = "Oui je regarde";
+      this.propositions = {
+        lecture: "Une Collègue demande une validation de MR avant midi.",
+        reactions: [{ nom: "eyes", emoji: "👀" }],
+        reponses: ["Je regarde"],
+        message: "Oui je regarde",
+        actions: [{ genre: "code", libelle: "Relire la MR", message: "Je regarde", dossier: "/tmp", tache: "Relis la MR." }],
+        cible: "2",
+      };
       return;
     }
 
@@ -264,6 +298,7 @@ export default class SlackInbox extends View {
       this.etat = null;
       this.erreurReponse = null;
       this.propose = null;
+      this.propositions = null;
     }
     cx.notify();
     this.champ(cx, nouvelle ? "" : undefined);
@@ -274,6 +309,7 @@ export default class SlackInbox extends View {
     this.etat = null;
     this.erreurReponse = null;
     this.propose = null;
+    this.propositions = null;
     cx.notify();
   }
 
@@ -285,11 +321,12 @@ export default class SlackInbox extends View {
     cx.notify();
     cx.spawn(async (cx) => {
       try {
-        const r = await boite(["brouillon", c.canal], 150_000);
+        const r = await boite(["brouillon", c.canal], 180_000);
         // On a pu changer de conversation pendant que Claude écrivait.
         if (this.ouverte === c.canal) {
-          this.propose = r.texte;
-          this.champ(cx, r.texte);
+          this.propositions = r;
+          this.propose = r.message || null;
+          this.champ(cx, r.message || "");
         }
       } catch (e) {
         if (this.ouverte === c.canal) this.erreurReponse = messageErreur(e);
@@ -320,6 +357,58 @@ export default class SlackInbox extends View {
         cx.notify();
       }
     });
+  }
+
+  /**
+   * Une suite choisie d'un clic : `faire` part en tâche de fond, puis la
+   * conversation sort de la liste. En échec, la carte reste ouverte avec l'erreur.
+   */
+  suite(c, cx, faire, succes) {
+    if (this.etat) return;
+    this.etat = "envoi";
+    this.erreurReponse = null;
+    cx.notify();
+    cx.spawn(async (cx) => {
+      try {
+        await faire();
+        this.retire(c);
+        this.ferme(cx);
+        notify({ title: "Slack", body: succes, level: "success", timeout: 3000 });
+      } catch (e) {
+        this.erreurReponse = messageErreur(e);
+        this.etat = null;
+      } finally {
+        cx.notify();
+      }
+    });
+  }
+
+  /** Une réaction emoji au dernier message des autres. */
+  reagis(c, reaction, cx) {
+    const ts = this.propositions?.cible;
+    this.suite(c, cx,
+      () => boite(["reagir", JSON.stringify({ canal: c.canal, ts, nom: reaction.nom, dernier: c.dernier })]),
+      `${reaction.emoji || `:${reaction.nom}:`} sur le message de ${c.titre}`);
+  }
+
+  /** Une réponse courte, envoyée telle qu'affichée. */
+  envoieCourt(c, texte, cx) {
+    this.suite(c, cx,
+      () => boite(["envoyer", JSON.stringify({ canal: c.canal, texte, dernier: c.dernier })]),
+      `Envoyé à ${c.titre}`);
+  }
+
+  /** Lance l'agent de l'action, puis envoie son message (ou marque traité s'il n'en a pas). */
+  agit(c, action, cx) {
+    this.suite(c, cx, async () => {
+      await lanceAgent(action);
+      try {
+        if (action.message) await boite(["envoyer", JSON.stringify({ canal: c.canal, texte: action.message, dernier: c.dernier })]);
+        else await boite(["traiter", JSON.stringify({ canal: c.canal, dernier: c.dernier })]);
+      } catch (e) {
+        throw new Error(`Agent lancé, mais message non envoyé : ${messageErreur(e)}`);
+      }
+    }, `Agent lancé : ${action.libelle}`);
   }
 
   traite(c, cx) {
@@ -490,9 +579,9 @@ export default class SlackInbox extends View {
 
   actions(t, c, cx) {
     const largeur = trouve(layout(), "pipelines")?.size?.px ?? 300;
-    const libelle = largeur < LARGEUR_ETROITE ? "✦ Proposer" : "✦ Proposer une réponse";
+    const libelle = largeur < LARGEUR_ETROITE ? "✦ Proposer" : "✦ Proposer une suite";
     return h_flex().items_center().gap(8)
-      .child(this.bouton(t, `slack-proposer-${c.canal}`, "ia", libelle, "Claude écrit un brouillon, tu le relis", (cx) => this.proposeReponse(c, cx)))
+      .child(this.bouton(t, `slack-proposer-${c.canal}`, "ia", libelle, "Claude propose : une réaction, une réponse ou une action", (cx) => this.proposeReponse(c, cx)))
       .child(div().flex_1())
       // Trois cellules jointes par des filets d'1 px.
       .child(h_flex().flex_none().rounded(4).border_1().border_color(t.input).overflow_hidden()
@@ -502,11 +591,11 @@ export default class SlackInbox extends View {
   }
 
   reponse(t, c, cx) {
-    const mode = modeBrouillon({ etat: this.etat, propose: this.propose });
+    const mode = modeBrouillon({ etat: this.etat, propose: this.propose || this.propositions });
     const ecrit = mode === "ecrit";
-    const etiquette = { ecrit: "✦ Claude écrit", pret: "✦ Brouillon prêt", mien: "Ta réponse" }[mode];
+    const etiquette = { ecrit: "✦ Claude réfléchit", pret: "✦ Claude propose", mien: "Ta réponse" }[mode];
     const voyant = { ecrit: "working", pret: "done", mien: "idle" }[mode];
-    const aide = { ecrit: "quelques secondes", pret: "relis avant d'envoyer", mien: "" }[mode];
+    const aide = { ecrit: "quelques secondes", pret: "un clic suffit", mien: "" }[mode];
     return v_flex().gap(10)
       .child(h_flex().items_center().gap(8)
         .child(h_flex().flex_none().h(20).pl(4).pr(7).gap(6).items_center().rounded(4).text_size(11.5).font_semibold()
@@ -515,6 +604,7 @@ export default class SlackInbox extends View {
           .child(led(t, voyant))
           .child(etiquette))
         .when(Boolean(aide), (el) => el.child(div().font_family(MONO).font_weight(400).text_size(11.5).text_color(t.dim).child(aide))))
+      .when(Boolean(this.propositions) && !ecrit, (el) => el.child(this.propositionsVue(t, c)))
       .child(
         Input.new(this.input).h(38).px(10).rounded(6).border_1().border_color(ecrit ? t.accent : t.input).bg(t.background)
           .text_size(13).text_color(t.foreground),
@@ -522,13 +612,59 @@ export default class SlackInbox extends View {
       .child(
         h_flex().items_center().gap(6).flex_wrap().opacity(ecrit ? 0.45 : 1)
           .child(this.bouton(t, `slack-envoyer-${c.canal}`, "plein", this.etat === "envoi" ? "Envoi…" : "Envoyer ↵", "Poster en ton nom (Entrée)", (cx) => this.envoie(cx)))
-          .child(this.bouton(t, `slack-autre-${c.canal}`, "boite", "↻ Autre", "Un autre brouillon de Claude", (cx) => this.proposeReponse(c, cx)))
+          .child(this.bouton(t, `slack-autre-${c.canal}`, "boite", "↻ Autres", "D'autres propositions de Claude", (cx) => this.proposeReponse(c, cx)))
           .child(div().flex_1())
           .child(this.bouton(t, `slack-annuler-${c.canal}`, "boite", "Annuler", "Fermer sans rien envoyer", (cx) => this.ferme(cx), true)),
       )
       .when(Boolean(this.erreurReponse), (el) => el.child(
         div().text_size(11.5).text_color(t.blocked).whitespace_normal().child(this.erreurReponse),
       ));
+  }
+
+  /**
+   * Ce que Claude propose, au-dessus du champ : sa lecture du message, les
+   * réactions et réponses courtes (un clic les envoie), puis les actions (un
+   * clic lance l'agent et envoie le message qui l'accompagne).
+   */
+  propositionsVue(t, c) {
+    const p = this.propositions;
+    const occupe = Boolean(this.etat);
+    const pastille = (id, contenu, aide, action, grand = false) =>
+      this.clic(
+        h_flex().id(id).flex_none().h(24).px(grand ? 6 : 9).items_center().rounded(12)
+          .border_1().border_color(t.input).bg(t.background)
+          .text_size(grand ? 14 : 12).text_color(t.foreground)
+          .hover((s) => s.bg(t.hover).border_color(t.accent)),
+        aide, action,
+      ).child(contenu);
+    const courts = [
+      ...p.reactions.map((r, i) => pastille(`slack-reaction-${c.canal}-${i}`, r.emoji || `:${r.nom}:`,
+        `Réagir :${r.nom}: au dernier message`, (cx) => this.reagis(c, r, cx), Boolean(r.emoji))),
+      ...p.reponses.map((texte, i) => pastille(`slack-court-${c.canal}-${i}`, texte,
+        "Envoyer tel quel", (cx) => this.envoieCourt(c, texte, cx))),
+    ];
+    return v_flex().gap(8).opacity(occupe ? 0.45 : 1)
+      .when(Boolean(p.lecture), (el) => el.child(
+        div().whitespace_normal().text_size(12).line_height("17px").text_color(t.muted).child(p.lecture)))
+      .when(courts.length > 0, (el) => el.child(h_flex().flex_wrap().gap(6).children(courts)))
+      .children(p.actions.map((a, i) => this.actionVue(t, c, a, i)));
+  }
+
+  /** Une action : glyphe du genre, libellé, et dessous où l'agent travaille et ce qui part sur Slack. */
+  actionVue(t, c, a, i) {
+    const lieu = a.depot ?? "hors dépôt";
+    const dessous = a.message ? `${lieu} · répond « ${a.message} »` : `${lieu} · sans message`;
+    return this.clic(
+      h_flex().id(`slack-action-${c.canal}-${i}`).items_start().gap(8).p(8).rounded(6)
+        .border_1().border_color(teinte(t.accent, "47")).bg(teinte(t.accent, "14"))
+        .hover((s) => s.bg(teinte(t.accent, "2e"))),
+      `Lancer un agent Claude :\n${tronque(a.consigne ?? a.tache, 300)}`,
+      (cx) => this.agit(c, a, cx),
+    )
+      .child(div().flex_none().w(22).font_family(MONO).font_weight(400).text_size(11).text_color(t.accent).child(GLYPHES[a.genre] ?? "✦"))
+      .child(v_flex().flex_1().min_w(0).gap(2)
+        .child(div().whitespace_normal().text_size(12.5).font_semibold().text_color(t.foreground).child(a.libelle))
+        .child(div().whitespace_normal().font_family(MONO).font_weight(400).text_size(11).text_color(t.dim).child(dessous)));
   }
 
   /** Branche le clic : `action` reçoit le cx du clic, celui du rendu ne vaut plus rien ici. */

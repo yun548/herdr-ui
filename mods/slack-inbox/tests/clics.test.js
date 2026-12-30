@@ -82,3 +82,22 @@ test("↻ du résumé relance le résumé depuis la section", () => {
   assert.equal(vue.resumeEnCours, true);
   assert.ok(cx.notifications > 0, "pas de redessin au clic");
 });
+
+test("une proposition de Claude se choisit d'un clic : réaction, réponse courte ou action", async () => {
+  const vue = vueFermee();
+  vue.ouverte = "D1";
+  vue.propositions = {
+    lecture: "x", cible: "2", message: "",
+    reactions: [{ nom: "eyes", emoji: "👀" }],
+    reponses: ["Je regarde"],
+    actions: [{ genre: "code", libelle: "Relire", depot: "LokkiApp", dossier: "/d", tache: "t", message: "Je regarde" }],
+  };
+  for (const id of ["slack-reaction-D1-0", "slack-court-D1-0", "slack-action-D1-0"]) {
+    vue.etat = null;
+    dessine(vue);
+    const cx = clique(id);
+    assert.equal(vue.etat, "envoi", id);
+    assert.ok(cx.notifications > 0, `${id} : pas de redessin au clic`);
+    assert.ok(cx.taches.length > 0, `${id} : rien n'est parti`);
+  }
+});

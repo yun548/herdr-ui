@@ -5,9 +5,12 @@
  *
  *   node boite.mjs lire                   → { moi, conversations } qui attendent ma réponse (24 h)
  *   node boite.mjs resume [forcer]        → { at, sujets } des canaux publics (cache 30 min)
- *   node boite.mjs brouillon <canal>      → { texte } proposé par Claude
+ *   node boite.mjs brouillon <canal>      → { lecture, reactions, reponses, message, actions, cible }
+ *                                           proposés par Claude ; chaque action porte la
+ *                                           tâche de l'agent et son dossier
  *   node boite.mjs envoyer '<json>'       → poste { canal, texte } en mon nom ; { ts }.
  *                                           Avec { propose } : la retouche est retenue.
+ *   node boite.mjs reagir '<json>'        → ajoute la réaction { canal, ts, nom } en mon nom
  *   node boite.mjs style [refaire]        → { chemin, cree } ma fiche de style (créée si absente),
  *                                           écrite sur jusqu'à 5000 de mes messages de l'année
  *   node boite.mjs traiter '<json>'       → { canal, dernier } masqué jusqu'au message suivant
@@ -33,7 +36,10 @@ import {
   SYSTEME_RESUME,
   aTraiter,
   conversation,
-  lisBrouillon,
+  cible,
+  lienMessage,
+  lisPropositions,
+  promptAgent,
   MOTIFS_IGNORES,
   enAttente,
   SYSTEME_STYLE,
@@ -82,6 +88,27 @@ function reglages() {
   }
 }
 const MOTIFS = Array.isArray(reglages().ignorer) ? reglages().ignorer : MOTIFS_IGNORES;
+
+/**
+ * Les dépôts où une action « code » peut lancer un agent, par nom : réglage
+ * `depots` (chemins), sinon les dépôts git rangés dans ~/Documents.
+ */
+function depots() {
+  const regles = reglages().depots;
+  const chemins = Array.isArray(regles)
+    ? regles.map((c) => String(c).replace(/^~(?=\/|$)/, os.homedir()))
+    : (() => {
+        const racine = path.join(os.homedir(), "Documents");
+        try {
+          return fs.readdirSync(racine, { withFileTypes: true })
+            .filter((d) => d.isDirectory() && fs.existsSync(path.join(racine, d.name, ".git")))
+            .map((d) => path.join(racine, d.name));
+        } catch {
+          return [];
+        }
+      })();
+  return Object.fromEntries(chemins.map((c) => [path.basename(c), c]));
+}
 
 /** Ma fiche de style : un réglage que je relis et retouche, pas un cache. */
 const FICHE_STYLE = path.join(path.dirname(path.dirname(DONNEES)), "slack-inbox-style.md");
@@ -443,17 +470,44 @@ async function brouillon(canal) {
   if (!canal) throw new Echec("canal manquant");
   const moi = await identite();
   const info = (await slack("conversations.info", { channel: canal })).channel ?? { id: canal };
-  const h = await slack("conversations.history", { channel: canal, limit: "15" });
+  const h = await slack("conversations.history", { channel: canal, limit: "30" });
   const messages = pourBrouillon(h.messages);
   const n = await noms([info.user, ...messages.map((m) => m.user)]);
   const conv = conversation(info, messages, n, null, moi.id);
   const style = (await fiche(moi)).texte;
   const corrections = lisJson("corrections.json", []).slice(-CORRECTIONS_JOINTES);
-  const texte = lisBrouillon(
-    await claude(SYSTEME_BROUILLON, promptBrouillon(conv, conv.messages, moi, { style, corrections }), 90_000),
+  const lieux = depots();
+  const nomsDepots = Object.keys(lieux);
+  const p = lisPropositions(
+    await claude(SYSTEME_BROUILLON, promptBrouillon(conv, conv.messages, moi, { style, corrections, depots: nomsDepots }), 120_000),
+    nomsDepots,
   );
-  if (!texte) throw new Echec("Claude n'a rien proposé");
-  return { texte };
+  if (!p) throw new Echec("Claude n'a rien proposé");
+  const ts = cible(messages, moi.id);
+  const lien = lienMessage(moi.url, canal, ts);
+  return {
+    ...p,
+    cible: ts,
+    actions: p.actions.map((a) => ({
+      ...a,
+      // Sans dépôt (ticket, comptoir, recherche, ou dépôt inconnu) : l'agent part de mon dossier.
+      dossier: (a.depot && lieux[a.depot]) || os.homedir(),
+      tache: promptAgent(a, conv, lien),
+    })),
+  };
+}
+
+async function reagir(argument) {
+  const { canal, ts, nom, dernier } = JSON.parse(argument ?? "null") ?? {};
+  if (!canal || !ts || !nom) throw new Echec("réaction incomplète");
+  try {
+    await slack("reactions.add", { channel: canal, timestamp: ts, name: nom });
+  } catch (e) {
+    // Déjà mise (dans Slack, ou un double clic) : c'est ce qu'on voulait.
+    if (e.message !== "already_reacted") throw e;
+  }
+  if (dernier) marqueTraite(canal, dernier);
+  return { ok: true };
 }
 
 /**
@@ -560,6 +614,7 @@ async function execute(commande, argument) {
   if (commande === "resume") return resume(argument === "forcer");
   if (commande === "brouillon") return brouillon(argument);
   if (commande === "envoyer") return envoyer(argument);
+  if (commande === "reagir") return reagir(argument);
   if (commande === "traiter") return traiter(argument);
   if (commande === "style") {
     const r = await fiche(await identite(), argument === "refaire");

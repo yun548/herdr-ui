@@ -11,7 +11,10 @@ import {
   humains,
   ignore,
   conversation,
-  lisBrouillon,
+  cible,
+  lienMessage,
+  lisPropositions,
+  promptAgent,
   lisResume,
   lisible,
   nonLus,
@@ -145,20 +148,60 @@ test("promptBrouillon : la conversation en données, la langue suit la conversat
   assert.match(p, /<conversation>/);
 });
 
-test("lisBrouillon : seul le contenu de <message> compte, guillemets et blocs de code retirés", () => {
-  assert.equal(lisBrouillon('<message>  "Oui, je regarde avant midi."  </message>'), "Oui, je regarde avant midi.");
-  assert.equal(lisBrouillon("<message>```\nOui\n```</message>"), "Oui");
-  assert.equal(lisBrouillon("<message>« Oui »</message>"), "Oui");
-  assert.equal(lisBrouillon("<message>ligne 1\nligne 2</message>"), "ligne 1\nligne 2");
+test("lisPropositions : le JSON de <propositions>, guillemets et deux-points retirés", () => {
+  const sortie = `<analyse>Une annonce.</analyse>
+<propositions>{"lecture":"Paul annonce la MEP.","reactions":[{"nom":":tada:","emoji":"🎉"},{"nom":"pas un nom !","emoji":"x"}],
+"reponses":["« gg bg »",""],"message":""}</propositions>`;
+  const p = lisPropositions(sortie);
+  assert.equal(p.lecture, "Paul annonce la MEP.");
+  assert.deepEqual(p.reactions, [{ nom: "tada", emoji: "🎉" }]);
+  assert.deepEqual(p.reponses, ["gg bg"]);
+  assert.deepEqual(p.actions, []);
 });
 
-test("lisBrouillon : le raisonnement autour de <message> ne part jamais dans le brouillon", () => {
-  const sortie =
-    "Paul vient de poster le dernier message : Rental Place on EKS. C'est une annonce, donc une réaction courte.\n<message>Yesss :stonks:</message>";
-  assert.equal(lisBrouillon(sortie), "Yesss :stonks:");
-  // Sans balise, rien : mieux vaut pas de brouillon qu'un brouillon qui contient l'analyse.
-  assert.equal(lisBrouillon("C'est une annonce.\nYesss :stonks:"), "");
-  assert.equal(lisBrouillon(""), "");
+test("lisPropositions : une action garde son dépôt seulement s'il est connu, et seulement pour code ou recherche", () => {
+  const actions = [
+    { genre: "code", libelle: "Corriger", consigne: "Corrige le filtre", depot: "LokkiApp", message: "Je regarde" },
+    { genre: "code", consigne: "Ailleurs", depot: "inconnu" },
+    { genre: "ticket", consigne: "Un ticket", depot: "LokkiApp" },
+    { genre: "deployer", consigne: "Pas un genre" },
+    { genre: "recherche", libelle: "Sans consigne" },
+  ];
+  const p = lisPropositions(`<propositions>${JSON.stringify({ lecture: "x", actions })}</propositions>`, ["LokkiApp"]);
+  assert.deepEqual(p.actions.map((a) => [a.genre, a.depot]), [["code", "LokkiApp"], ["code", null], ["ticket", null]]);
+  assert.equal(p.actions[0].message, "Je regarde");
+  assert.ok(p.actions[1].libelle, "un libellé par défaut");
+});
+
+test("lisPropositions : sans balise, ou sans rien d'utilisable, rien", () => {
+  assert.equal(lisPropositions('Mon analyse.\n{"message":"Oui"}'), null);
+  assert.equal(lisPropositions("<propositions>pas du json</propositions>"), null);
+  assert.equal(lisPropositions('<propositions>{"lecture":"rien"}</propositions>'), null);
+  // L'analyse autour des balises ne part jamais dans un texte.
+  assert.equal(lisPropositions('<analyse>secret</analyse><propositions>{"message":"Oui"}</propositions>').message, "Oui");
+});
+
+test("promptAgent : la consigne, la fin selon le genre, la conversation et son lien", () => {
+  const conv = { titre: "Paul", messages: [{ ts: "1798620000", auteur: "Paul", texte: "le filtre rame" }] };
+  const p = promptAgent({ genre: "code", consigne: "Corrige le filtre catégorie." }, conv, "https://x.slack.com/archives/D1/p1");
+  assert.match(p, /^Demande reçue sur Slack \(Paul\) : https:\/\/x\.slack\.com/);
+  assert.match(p, /Corrige le filtre catégorie\./);
+  assert.match(p, /sur une branche à toi/);
+  assert.match(p, /Ne poste rien sur Slack/);
+  assert.match(p, /Paul : le filtre rame/);
+  assert.match(promptAgent({ genre: "comptoir", consigne: "x" }, conv), /Comptoir des demandes/);
+});
+
+test("lienMessage : l'adresse d'un message dans l'espace Slack", () => {
+  assert.equal(lienMessage("https://x.slack.com/", "C1", "1798620730.660609"), "https://x.slack.com/archives/C1/p1798620730660609");
+  assert.equal(lienMessage("https://x.slack.com", "C1", "1.2"), "https://x.slack.com/archives/C1/p12");
+  assert.equal(lienMessage(null, "C1", "1"), "");
+});
+
+test("cible : le dernier message des autres, pas le mien ni un événement", () => {
+  const m = [{ ts: "1", user: "U1" }, { ts: "2", user: "U1", subtype: "channel_join" }, { ts: "3", user: "MOI" }];
+  assert.equal(cible(m, "MOI"), "1");
+  assert.equal(cible([{ ts: "3", user: "MOI" }], "MOI"), null);
 });
 
 test("ignore : un canal de logs ou d'alertes, mot par mot dans le nom", () => {
@@ -297,4 +340,23 @@ test("pourBrouillon : un message renvoyé d'un fil dans le canal est le dernier 
 test("mesMessages : mes messages renvoyés d'un fil comptent pour la fiche", () => {
   const t = mesMessages([{ user: "U0", subtype: "thread_broadcast", text: "Top" }, { user: "U0", subtype: "channel_join", text: "a rejoint" }], "U0");
   assert.deepEqual(t, ["Top"]);
+});
+
+test("promptBrouillon : messages horodatés, les miens signalés, analyse avant les propositions", () => {
+  const conv = { titre: "Pag", messages: [] };
+  const p = promptBrouillon(conv, [{ ts: "1798536420.3", auteur: "Paul", texte: "vous avez un modèle ?" }], moi);
+  assert.match(p, /\[\d\d\/\d\d \d\d:\d\d\] Paul : vous avez un modèle \?/);
+  assert.match(p, new RegExp(`signés ${moi.nom} sont les siens`));
+  assert.match(p, /<analyse>/);
+  assert.match(p, /ce que la conversation a déjà établi/);
+  assert.ok(p.indexOf("<analyse>") < p.lastIndexOf("<propositions>"));
+});
+
+test("promptBrouillon : les dépôts connus et le choix réaction / réponse / action", () => {
+  const conv = { titre: "Pag", messages: [] };
+  const p = promptBrouillon(conv, [], moi, { depots: ["LokkiApp", "strapi"] });
+  assert.match(p, /dépôts de code de Jo : LokkiApp, strapi/);
+  assert.match(p, /réactions emoji/);
+  assert.match(p, /comptoir :/);
+  assert.ok(p.indexOf("</conversation>") < p.indexOf("Ce que tu proposes dépend"));
 });
