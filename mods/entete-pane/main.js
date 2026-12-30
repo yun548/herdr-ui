@@ -1,6 +1,6 @@
 import { View, div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { panes, props, run, theme, home } from "herdr";
+import { panes, props, run, shared, theme, home } from "herdr";
 
 /** Le petit texte gris (âges, compteurs, détails) : Fira Code, livrée dans mods/sheet-tree/fonts/. */
 const MONO = "Fira Code";
@@ -74,7 +74,9 @@ export default class Pane extends View {
     const background = p.program_background;
     const t = background ? programInk(base, background) : base;
     // A program that sets no title leaves the terminal's address ("t16"): that isn't a name.
-    const title = p.title && p.title !== p.terminal && !/^t\d+$/.test(p.title) ? p.title : null;
+    // Hermes ne pose pas de titre de terminal : sheet-tree lit son titre de session à l'écran (hermes.js).
+    const raw = shared("hermes.titles")?.[p.terminal] || p.title;
+    const title = raw && raw !== p.terminal && !/^t\d+$/.test(raw) ? raw : null;
     // L'étiquette porte le programme ; le nom du pane, ou à défaut le titre du
     // terminal (sans son glyphe d'état en tête), suit à côté.
     const name = p.program?.name || "terminal";
