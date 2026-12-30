@@ -5,6 +5,7 @@ import {
   argsLancement, aRetenir, cherche, decoupeNom, dependances, doitDeclencher, duree, estAllumee, etatGlobal,
   etatRessource, famille, filtreErreurs, memoire, memoireAttendue, normalise, promptCorriger, puces,
   rangCorrespondance, replieDocker, sansAnsi, testsEnEchec, texteEtat,
+  bornes, texteChoisi,
 } from "../src/tilt.js";
 import { arbre, mac, octets, parDocker, parRessource, parsePs, parseTop, pics } from "../src/memoire.js";
 
@@ -196,4 +197,13 @@ test("mémoire : ps, top, arbres, docker, Mac, pics", () => {
   assert.deepEqual(parDocker(stats, noms), { mongo: 300 * 1024 ** 2 });
   assert.deepEqual(mac("17179869184", "System-wide memory free percentage: 25%", "1"), { total: 17179869184, utilisee: 12884901888, pression: "normale" });
   assert.deepEqual(pics({ a: 5 }, { a: 3, b: 7 }), { a: 5, b: 7 });
+});
+
+test("les lignes choisies se copient dans l'ordre, sans les séparateurs", () => {
+  const lignes = ["a", "Error: boom", "…", "  at x", "b"];
+  assert.equal(bornes(null), null);
+  assert.deepEqual(bornes({ a: 3, b: 1 }), [1, 3]);
+  assert.equal(texteChoisi(lignes, { a: 3, b: 1 }), "Error: boom\n  at x");
+  assert.equal(texteChoisi(lignes, { a: 4, b: 4 }), "b");
+  assert.equal(texteChoisi(lignes, null), "");
 });

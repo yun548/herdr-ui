@@ -288,6 +288,18 @@ export function doitDeclencher(r) {
 
 const ERREUR = /error|fail|✗|×|exception|ERR!/i;
 
+/** Les lignes choisies à la souris, `{ a, b }` (ancre, fin), dans l'ordre : [début, fin]. */
+export function bornes(choix) {
+  return choix ? [Math.min(choix.a, choix.b), Math.max(choix.a, choix.b)] : null;
+}
+
+/** Le texte à copier : les lignes choisies, sans les « … » qui séparent les blocs d'erreurs. */
+export function texteChoisi(lignes, choix) {
+  const b = bornes(choix);
+  if (!b) return "";
+  return lignes.slice(b[0], b[1] + 1).filter((l) => l !== "…").join("\n");
+}
+
 /** Les lignes d'erreur et 2 lignes de contexte ; « … » entre deux blocs. */
 export function filtreErreurs(lignes, contexte = 2) {
   const garde = new Set();

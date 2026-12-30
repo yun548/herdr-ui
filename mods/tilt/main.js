@@ -14,7 +14,7 @@ import { h_flex, v_flex, Input, InputState, ScrollHandle } from "gpui-base";
 import { appHome, checking, exec, home, knownAgents, layout, nextCommand, readTextFile, run, setShared, shared, spaces, theme, window as win } from "herdr";
 
 import {
-  FAMILLES, PRINCIPAL, aRetenir, argsLancement, cherche, duree, estErreur, etatGlobal, filtreErreurs, memoire,
+  FAMILLES, PRINCIPAL, aRetenir, bornes, texteChoisi, argsLancement, cherche, duree, estErreur, etatGlobal, filtreErreurs, memoire,
   memoireAttendue, normalise, promptCorriger, puces, replieDocker, testsEnEchec, texteEtat, vuesSuivantes,
 } from "./src/tilt.js";
 import { pics } from "./src/memoire.js";
@@ -173,6 +173,10 @@ export default class Tilt extends View {
     this.tick = 0;
     this.enVol = new Set();
     this.scroll = ScrollHandle.new();
+    /** Lignes de logs choisies à la souris, `{ a, b }` dans les lignes affichées ; les logs ne bougent plus tant qu'il y en a. */
+    this.lignesChoisies = null;
+    this.glisse = false;
+    this.focusLogs = cx.focus_handle();
     this.recherche = InputState.new({ placeholder: "Activer une ressource…" });
     this.recherche.on("change", (_e, cx) => {
       if (this.palette) this.palette.index = 0;
@@ -285,7 +289,7 @@ export default class Tilt extends View {
     this.unSeul("logs", cx, async () => {
       try {
         const l = await releve(["logs", this.config.port, nom]);
-        if (this.sel !== nom) return;
+        if (this.sel !== nom || this.lignesChoisies) return;
         const avant = this.logs?.ressource === nom ? this.logs.lignes.length : -1;
         this.logs = l;
         this.echecs[nom] = testsEnEchec(l.lignes);
@@ -438,6 +442,7 @@ export default class Tilt extends View {
     this.sel = nom;
     this.filtre = null;
     this.confirme = null;
+    this.lignesChoisies = null;
     if (cx && nom) this.relisLogs(cx);
   }
 
@@ -801,6 +806,7 @@ export default class Tilt extends View {
           .on_click((_e, cx) => {
             this.ws = p.id;
             this.sel = null;
+            this.lignesChoisies = null;
             const v = this.actives();
             this.choisis((v.find((r) => r.etat === "blocked") ?? v[0])?.nom ?? null, cx);
             cx.notify();
@@ -968,6 +974,7 @@ export default class Tilt extends View {
       .cursor_pointer().hover((s) => s.bg(t.hover))
       .on_click((_e, cx) => {
         this.filtre = id;
+        this.lignesChoisies = null;
         this.colleEnBas(true);
         cx.notify();
       })
@@ -992,11 +999,67 @@ export default class Tilt extends View {
         .child(h_flex().gap(4).child(filtre("tout", "tout", !erreurs)).child(filtre("erreurs", "erreurs", erreurs))))
       .child(v_flex().id("tilt-logs").flex_1().min_h(0).overflow_y_scrollbar().track_scroll(this.scroll)
         .px(12).py(10).rounded(6).bg(t.background)
+        .track_focus(this.focusLogs)
+        .on_key_down((e, cx) => this.toucheLogs(e, lignes, cx))
+        .on_mouse_down("left", (_e, cx) => {
+          this.focusLogs.focus();
+          if (!this.lignesChoisies) return;
+          this.lignesChoisies = null;
+          cx.notify();
+        })
+        .on_window_mouse_up("left", () => { this.glisse = false; })
         .children(lignes.length
-          ? lignes.map((l) => div().text_size(12).line_height("18px").font_family(MONO).font_weight(400)
-            .text_color(l === "…" ? t.dim : estErreur(l) ? t.blocked : t.muted).child(l || " "))
+          ? lignes.map((l, i) => this.ligneLog(t, l, i))
           : [div().text_size(12).font_family(MONO).font_weight(400).text_color(t.dim)
             .child(this.logs?.ressource === r.nom ? (erreurs ? "Aucune ligne d'erreur." : "Aucune ligne.") : "Lecture des logs…")]));
+  }
+
+  /**
+   * Une ligne de logs. Clic : la choisit ; glisser : étend jusqu'à la ligne survolée ;
+   * Maj+clic : étend depuis l'ancre. ⌘C copie, ⌘A prend tout, Échap annule (toucheLogs).
+   */
+  ligneLog(t, l, i) {
+    const b = bornes(this.lignesChoisies);
+    const prise = b && i >= b[0] && i <= b[1];
+    return div().id(`tilt-ligne-${i}`).px(4).mx(-4).rounded(2).cursor_text()
+      .text_size(12).line_height("18px").font_family(MONO).font_weight(400)
+      .text_color(l === "…" ? t.dim : estErreur(l) ? t.blocked : prise ? t.foreground : t.muted)
+      .when(prise, (el) => el.bg(teinte(t.accent, "38")))
+      .on_mouse_down("left", (e, cx) => {
+        cx.stop_propagation();
+        this.focusLogs.focus();
+        const a = e.modifiers?.shift && this.lignesChoisies ? this.lignesChoisies.a : i;
+        this.lignesChoisies = { a, b: i };
+        this.glisse = true;
+        cx.notify();
+      })
+      .on_mouse_move((e, cx) => {
+        if (!this.glisse || !this.lignesChoisies) return;
+        if (e.pressed_button !== "left") {
+          this.glisse = false;
+          return;
+        }
+        if (this.lignesChoisies.b === i) return;
+        this.lignesChoisies.b = i;
+        cx.notify();
+      })
+      .child(l || " ");
+  }
+
+  toucheLogs(e, lignes, cx) {
+    if (e.keystroke === "cmd-c" && this.lignesChoisies) {
+      const texte = texteChoisi(lignes, this.lignesChoisies);
+      cx.write_to_clipboard(texte);
+      const n = texte.split("\n").length;
+      this.message = { texte: `${n} ligne${n > 1 ? "s" : ""} copiée${n > 1 ? "s" : ""}` };
+    } else if (e.keystroke === "cmd-a" && lignes.length) {
+      this.lignesChoisies = { a: 0, b: lignes.length - 1 };
+    } else if (e.keystroke === "escape" && this.lignesChoisies) {
+      this.lignesChoisies = null;
+      this.colleEnBas(true);
+    } else return;
+    cx.stop_propagation();
+    cx.notify();
   }
 
   /** Un bouton du Tiltfile, avec ses champs ; second clic si confirmation. */
